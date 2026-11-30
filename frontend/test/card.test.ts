@@ -724,13 +724,13 @@ test("airing length limit", async () => {
 function withPosters() {
   const nextKey = `sensor.${PREFIX}next_up`;
   const shows = [
-    { title: "Westworld", year: 2016, is_anime: false, remaining: 30, tmdb_id: 63247, poster_url: "https://img/ww.jpg" },
+    { title: "Westworld", year: 2016, is_anime: false, remaining: 30, tmdb_id: 63247, poster_url: "https://image.tmdb.org/t/p/w185/ww.jpg" },
     { title: "Lupin", year: 2021, is_anime: false, remaining: 9, tmdb_id: 96677, poster_url: null },
   ];
   return makeHass({
     states: {
       ...baseStates,
-      [nextKey]: { ...baseStates[nextKey], attributes: { ...baseStates[nextKey].attributes, poster_url: "https://img/ww.jpg" } },
+      [nextKey]: { ...baseStates[nextKey], attributes: { ...baseStates[nextKey].attributes, poster_url: "https://image.tmdb.org/t/p/w185/ww.jpg" } },
       [`sensor.${PREFIX}catch_up`]: { entity_id: "c", state: "39", attributes: { show_count: 2, shows } },
     },
   });
@@ -741,7 +741,7 @@ test("posters: next up gets a poster slot and the backlog gets thumbnails, with 
   const root = el.shadowRoot!;
   const big = root.querySelector(".panel.next .poster.lg");
   assert.ok(big, "poster slot beside next up");
-  assert.equal(big!.querySelector("img")!.getAttribute("src"), "https://img/ww.jpg");
+  assert.equal(big!.querySelector("img")!.getAttribute("src"), "https://image.tmdb.org/t/p/w185/ww.jpg");
   const thumbs = [...root.querySelectorAll(".c-row .poster.sm")];
   assert.equal(thumbs.length, 2);
   assert.ok(thumbs[0].querySelector("img"));

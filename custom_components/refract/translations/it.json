@@ -21,7 +21,8 @@
       "invalid_key_format": "Le chiavi di Refract iniziano con rfk_.",
       "missing_profile_scope": "La chiave richiede il permesso «See your public profile».",
       "cannot_connect": "Impossibile raggiungere Refract.",
-      "unknown": "Errore imprevisto, controlla il registro."
+      "unknown": "Errore imprevisto, controlla il registro.",
+      "invalid_response": "Refract ha inviato una risposta che questa integrazione non riesce a leggere."
     },
     "abort": {
       "already_configured": "Questo account Refract è già configurato.",
@@ -37,12 +38,14 @@
         "data": {
           "scan_interval": "Intervallo di aggiornamento (minuti)",
           "fetch_history": "Recupera la cronologia di visione (grafici settimanali e riepilogo mensile)",
-          "tmdb_api_key": "Chiave API TMDB (facoltativa, per locandine e «Più guardati»)"
+          "tmdb_api_key": "Chiave API TMDB (facoltativa, per locandine e «Più guardati»)",
+          "remove_tmdb_key": "Rimuovi la chiave TMDB salvata"
         },
         "data_description": {
           "scan_interval": "Ogni quanto vengono controllate le modifiche su Refract.",
           "fetch_history": "Necessario per «Ultimi 7 giorni», «Media settimanale» e «Riepilogo mensile». La cronologia viene aggiornata ogni ora e può richiedere molte richieste per le librerie grandi.",
-          "tmdb_api_key": "Una chiave API TMDB v3 o un token di accesso in lettura v4. Lascia vuoto per disattivare locandine e «Più guardati»."
+          "tmdb_api_key": "Una chiave API TMDB v3 o un token di accesso in lettura v4. La chiave salvata non viene mostrata qui: lascia il campo vuoto per mantenerla.",
+          "remove_tmdb_key": "Disattiva le locandine e le sezioni che richiedono TMDB."
         }
       }
     },
@@ -78,7 +81,7 @@
         },
         "config_entry_id": {
           "name": "Account",
-          "description": "Quale account Refract usare. Per impostazione predefinita, il primo."
+          "description": "Quale account Refract usare. Obbligatorio se è configurato più di un account."
         }
       }
     },
@@ -112,7 +115,7 @@
         },
         "config_entry_id": {
           "name": "Account",
-          "description": "Quale account Refract usare. Per impostazione predefinita, il primo."
+          "description": "Quale account Refract usare. Obbligatorio se è configurato più di un account."
         }
       }
     },
@@ -154,7 +157,7 @@
         },
         "config_entry_id": {
           "name": "Account",
-          "description": "Quale account Refract usare. Per impostazione predefinita, il primo."
+          "description": "Quale account Refract usare. Obbligatorio se è configurato più di un account."
         }
       }
     },
@@ -184,7 +187,7 @@
         },
         "config_entry_id": {
           "name": "Account",
-          "description": "Quale account Refract usare. Per impostazione predefinita, il primo."
+          "description": "Quale account Refract usare. Obbligatorio se è configurato più di un account."
         }
       }
     },
@@ -222,7 +225,7 @@
         },
         "config_entry_id": {
           "name": "Account",
-          "description": "Quale account Refract usare. Per impostazione predefinita, il primo."
+          "description": "Quale account Refract usare. Obbligatorio se è configurato più di un account."
         }
       }
     }
@@ -245,6 +248,10 @@
           "tmdb_unreachable": "Impossibile raggiungere TMDB."
         }
       }
+    },
+    "missing_permissions": {
+      "title": "La tua chiave Refract non può leggere nulla",
+      "description": "Refract ha rifiutato questa chiave sia per la libreria sia per la cronologia di visione, quindi non c'è nulla da mostrare. Nell'app Refract apri «Integrations > Access and connected apps» e attiva per questa chiave i permessi di libreria e cronologia (oppure crea una nuova chiave). Questo avviso scompare quando la chiave può leggerli."
     }
   }
 }

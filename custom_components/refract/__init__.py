@@ -10,11 +10,11 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.typing import ConfigType
 
 from .api import RefractApiClient
-from .const import CONF_API_KEY, CONF_TMDB_API_KEY, DOMAIN, tmdb_issue_id
+from .const import CONF_API_KEY, CONF_TMDB_API_KEY, DOMAIN, LOGGER, missing_permissions_issue_id, tmdb_issue_id
 from .coordinator import RefractConfigEntry, RefractCoordinator, RefractData
 from .frontend import async_register_card
 from .services import async_setup_services
-from .tmdb import TmdbClient
+from .tmdb import TmdbClient, valid_key
 
 PLATFORMS = [Platform.SENSOR, Platform.CALENDAR, Platform.TODO]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -33,7 +33,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: RefractConfigEntry) -> b
     tmdb = None
     # A rejected key is reported again, below, if it is still rejected
     ir.async_delete_issue(hass, DOMAIN, tmdb_issue_id(entry.entry_id))
-    if tmdb_key := entry.options.get(CONF_TMDB_API_KEY):
+    tmdb_key = entry.options.get(CONF_TMDB_API_KEY)
+    if tmdb_key and not valid_key(tmdb_key):
+        LOGGER.warning("The TMDB API key in the options is not a valid key, so posters are turned off; enter it again in the options")
+    elif tmdb_key:
         tmdb = TmdbClient(hass, session, tmdb_key, entry.entry_id)
         await tmdb.async_load()
         entry.async_on_unload(tmdb.async_flush)
@@ -48,6 +51,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: RefractConfigEntry) -> b
 
 async def async_unload_entry(hass: HomeAssistant, entry: RefractConfigEntry) -> bool:
     ir.async_delete_issue(hass, DOMAIN, tmdb_issue_id(entry.entry_id))
+    ir.async_delete_issue(hass, DOMAIN, missing_permissions_issue_id(entry.entry_id))
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
 
 

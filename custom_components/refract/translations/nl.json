@@ -21,7 +21,8 @@
       "invalid_key_format": "Refract-sleutels beginnen met rfk_.",
       "missing_profile_scope": "De sleutel heeft de machtiging 'See your public profile' nodig.",
       "cannot_connect": "Kan Refract niet bereiken.",
-      "unknown": "Onverwachte fout, zie het logboek."
+      "unknown": "Onverwachte fout, zie het logboek.",
+      "invalid_response": "Refract stuurde een antwoord dat deze integratie niet kan lezen."
     },
     "abort": {
       "already_configured": "Dit Refract-account is al ingesteld.",
@@ -37,12 +38,14 @@
         "data": {
           "scan_interval": "Update-interval (minuten)",
           "fetch_history": "Kijkgeschiedenis ophalen (weekgrafieken en maandoverzicht)",
-          "tmdb_api_key": "TMDB-API-sleutel (optioneel, voor posters en 'Meest bekeken')"
+          "tmdb_api_key": "TMDB-API-sleutel (optioneel, voor posters en 'Meest bekeken')",
+          "remove_tmdb_key": "Opgeslagen TMDB-sleutel verwijderen"
         },
         "data_description": {
           "scan_interval": "Hoe vaak Refract op wijzigingen wordt gecontroleerd.",
           "fetch_history": "Nodig voor 'Afgelopen 7 dagen', 'Gemiddeld per week' en 'Maandoverzicht'. De geschiedenis wordt elk uur vernieuwd en kan bij grote bibliotheken veel verzoeken opleveren.",
-          "tmdb_api_key": "Een TMDB v3-API-sleutel of v4-leestoken. Laat leeg om posters en 'Meest bekeken' uit te schakelen."
+          "tmdb_api_key": "Een TMDB v3-API-sleutel of v4-leestoken. De opgeslagen sleutel wordt hier niet getoond: laat het veld leeg om hem te behouden.",
+          "remove_tmdb_key": "Zet posters en de onderdelen die TMDB nodig hebben uit."
         }
       }
     },
@@ -78,7 +81,7 @@
         },
         "config_entry_id": {
           "name": "Account",
-          "description": "Welk Refract-account moet worden gebruikt. Standaard het eerste."
+          "description": "Welk Refract-account moet worden gebruikt. Verplicht als er meer dan één account is ingesteld."
         }
       }
     },
@@ -112,7 +115,7 @@
         },
         "config_entry_id": {
           "name": "Account",
-          "description": "Welk Refract-account moet worden gebruikt. Standaard het eerste."
+          "description": "Welk Refract-account moet worden gebruikt. Verplicht als er meer dan één account is ingesteld."
         }
       }
     },
@@ -154,7 +157,7 @@
         },
         "config_entry_id": {
           "name": "Account",
-          "description": "Welk Refract-account moet worden gebruikt. Standaard het eerste."
+          "description": "Welk Refract-account moet worden gebruikt. Verplicht als er meer dan één account is ingesteld."
         }
       }
     },
@@ -184,7 +187,7 @@
         },
         "config_entry_id": {
           "name": "Account",
-          "description": "Welk Refract-account moet worden gebruikt. Standaard het eerste."
+          "description": "Welk Refract-account moet worden gebruikt. Verplicht als er meer dan één account is ingesteld."
         }
       }
     },
@@ -222,7 +225,7 @@
         },
         "config_entry_id": {
           "name": "Account",
-          "description": "Welk Refract-account moet worden gebruikt. Standaard het eerste."
+          "description": "Welk Refract-account moet worden gebruikt. Verplicht als er meer dan één account is ingesteld."
         }
       }
     }
@@ -245,6 +248,10 @@
           "tmdb_unreachable": "Kan TMDB niet bereiken."
         }
       }
+    },
+    "missing_permissions": {
+      "title": "Je Refract-sleutel kan niets lezen",
+      "description": "Refract heeft deze sleutel geweigerd voor zowel de bibliotheek als de kijkgeschiedenis, dus er is niets om te tonen. Open in de Refract-app 'Integrations > Access and connected apps' en schakel voor deze sleutel de rechten voor bibliotheek en geschiedenis in (of maak een nieuwe sleutel). Deze melding verdwijnt zodra de sleutel ze kan lezen."
     }
   }
 }

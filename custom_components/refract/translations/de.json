@@ -21,7 +21,8 @@
       "invalid_key_format": "Refract-Schlüssel beginnen mit rfk_.",
       "missing_profile_scope": "Der Schlüssel benötigt die Berechtigung „See your public profile“.",
       "cannot_connect": "Refract konnte nicht erreicht werden.",
-      "unknown": "Unerwarteter Fehler, siehe Protokoll."
+      "unknown": "Unerwarteter Fehler, siehe Protokoll.",
+      "invalid_response": "Refract hat eine Antwort gesendet, die diese Integration nicht lesen kann."
     },
     "abort": {
       "already_configured": "Dieses Refract-Konto ist bereits eingerichtet.",
@@ -37,12 +38,14 @@
         "data": {
           "scan_interval": "Aktualisierungsintervall (Minuten)",
           "fetch_history": "Wiedergabeverlauf abrufen (Wochendiagramme und Monatsrückblick)",
-          "tmdb_api_key": "TMDB-API-Schlüssel (optional, für Poster und „Am häufigsten gesehen“)"
+          "tmdb_api_key": "TMDB-API-Schlüssel (optional, für Poster und „Am häufigsten gesehen“)",
+          "remove_tmdb_key": "Gespeicherten TMDB-Schlüssel entfernen"
         },
         "data_description": {
           "scan_interval": "Wie oft Refract auf Änderungen geprüft wird.",
           "fetch_history": "Wird für „Letzte 7 Tage“, „Durchschnitt pro Woche“ und „Monatsrückblick“ benötigt. Der Verlauf wird stündlich aktualisiert und kann bei großen Bibliotheken viele Anfragen verursachen.",
-          "tmdb_api_key": "Ein TMDB-v3-API-Schlüssel oder v4-Lesezugriffstoken. Leer lassen, um Poster und „Am häufigsten gesehen“ auszuschalten."
+          "tmdb_api_key": "Ein TMDB-v3-API-Schlüssel oder v4-Lesezugriffstoken. Der gespeicherte Schlüssel wird hier nicht angezeigt: Lass das Feld leer, um ihn zu behalten.",
+          "remove_tmdb_key": "Schaltet Poster und die Bereiche aus, die TMDB benötigen."
         }
       }
     },
@@ -78,7 +81,7 @@
         },
         "config_entry_id": {
           "name": "Konto",
-          "description": "Welches Refract-Konto verwendet werden soll. Standardmäßig das erste."
+          "description": "Welches Refract-Konto verwendet wird. Erforderlich, wenn mehr als ein Konto eingerichtet ist."
         }
       }
     },
@@ -112,7 +115,7 @@
         },
         "config_entry_id": {
           "name": "Konto",
-          "description": "Welches Refract-Konto verwendet werden soll. Standardmäßig das erste."
+          "description": "Welches Refract-Konto verwendet wird. Erforderlich, wenn mehr als ein Konto eingerichtet ist."
         }
       }
     },
@@ -154,7 +157,7 @@
         },
         "config_entry_id": {
           "name": "Konto",
-          "description": "Welches Refract-Konto verwendet werden soll. Standardmäßig das erste."
+          "description": "Welches Refract-Konto verwendet wird. Erforderlich, wenn mehr als ein Konto eingerichtet ist."
         }
       }
     },
@@ -184,7 +187,7 @@
         },
         "config_entry_id": {
           "name": "Konto",
-          "description": "Welches Refract-Konto verwendet werden soll. Standardmäßig das erste."
+          "description": "Welches Refract-Konto verwendet wird. Erforderlich, wenn mehr als ein Konto eingerichtet ist."
         }
       }
     },
@@ -222,7 +225,7 @@
         },
         "config_entry_id": {
           "name": "Konto",
-          "description": "Welches Refract-Konto verwendet werden soll. Standardmäßig das erste."
+          "description": "Welches Refract-Konto verwendet wird. Erforderlich, wenn mehr als ein Konto eingerichtet ist."
         }
       }
     }
@@ -245,6 +248,10 @@
           "tmdb_unreachable": "TMDB konnte nicht erreicht werden."
         }
       }
+    },
+    "missing_permissions": {
+      "title": "Dein Refract-Schlüssel kann nichts lesen",
+      "description": "Refract hat diesen Schlüssel sowohl für die Bibliothek als auch für den Wiedergabeverlauf abgelehnt, deshalb gibt es nichts anzuzeigen. Öffne in der Refract-App „Integrations > Access and connected apps“ und aktiviere für diesen Schlüssel die Berechtigungen für Bibliothek und Verlauf (oder erstelle einen neuen Schlüssel). Diese Meldung verschwindet, sobald der Schlüssel sie lesen kann."
     }
   }
 }

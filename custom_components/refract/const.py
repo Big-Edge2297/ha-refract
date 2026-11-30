@@ -8,7 +8,13 @@ LOGGER = getLogger(__package__)
 API_BASE = "https://getrefract.app/v1"
 USER_AGENT = "ha-refract/0.1.0 (+https://github.com/Big-Edge2297/ha-refract)"
 REQUEST_TIMEOUT = 30
-MAX_PAGES = 100
+# Pages of 200 (library, 50 for up-next): 40 pages is 8,000 titles, far past a real account. The watch
+# history has a row for every play, so it gets more room.
+MAX_PAGES = 40
+HISTORY_MAX_PAGES = 150
+MAX_RESPONSE_BYTES = 8_000_000  # one answer from Refract or TMDB; a page of 200 titles is a few hundred kB
+ERROR_BODY_BYTES = 65_536
+ETAG_CACHE_SIZE = 32
 
 CONF_API_KEY = "api_key"
 CONF_SCAN_INTERVAL = "scan_interval"
@@ -29,9 +35,20 @@ HISTORY_REFRESH_MINUTES = 60
 TMDB_KEY_URL = "https://www.themoviedb.org/settings/api"  # where a TMDB API key is created
 TMDB_API_BASE = "https://api.themoviedb.org/3"
 ISSUE_TMDB_KEY = "tmdb_key_rejected"
+ISSUE_MISSING_PERMISSIONS = "missing_permissions"
+# A permission the key was refused (403) is asked for again after this long
+SCOPE_RECHECK_MINUTES = 60
+MAX_STATS_FIELDS = 80
 
 
 def tmdb_issue_id(entry_id: str) -> str:
     """Repair issue id of an account whose TMDB key was rejected."""
     return f"{ISSUE_TMDB_KEY}_{entry_id}"
+
+
+def missing_permissions_issue_id(entry_id: str) -> str:
+    """Repair issue id of an account whose key can read nothing useful."""
+    return f"{ISSUE_MISSING_PERMISSIONS}_{entry_id}"
+
+
 TMDB_IMAGE_BASE = "https://image.tmdb.org/t/p/w185"  # posters and profile photos

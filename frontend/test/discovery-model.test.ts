@@ -110,11 +110,11 @@ test("model: new sections", () => {
 test("model: poster urls come from next up and the backlog", () => {
   const withPoster = {
     ...states,
-    [`sensor.${PREFIX}next_up`]: { ...states[`sensor.${PREFIX}next_up`], attributes: { ...states[`sensor.${PREFIX}next_up`].attributes, poster_url: "https://img/w.jpg" } },
+    [`sensor.${PREFIX}next_up`]: { ...states[`sensor.${PREFIX}next_up`], attributes: { ...states[`sensor.${PREFIX}next_up`].attributes, poster_url: "https://image.tmdb.org/t/p/w185/w.jpg" } },
   };
   const hass = makeHass({ states: withPoster });
   const m = buildModel(hass, discover(hass, { entity: `sensor.${PREFIX}next_up` }), { type: "x" });
-  assert.equal(m.next.kind === "item" && m.next.item.posterUrl, "https://img/w.jpg");
+  assert.equal(m.next.kind === "item" && m.next.item.posterUrl, "https://image.tmdb.org/t/p/w185/w.jpg");
   assert.equal(m.hasPosters, true);
 });
 

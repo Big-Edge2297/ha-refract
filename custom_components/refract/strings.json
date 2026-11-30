@@ -21,7 +21,8 @@
       "invalid_key_format": "Refract keys start with rfk_.",
       "missing_profile_scope": "The key needs the 'See your public profile' permission.",
       "cannot_connect": "Could not reach Refract.",
-      "unknown": "Unexpected error, see the log."
+      "unknown": "Unexpected error, see the log.",
+      "invalid_response": "Refract sent an answer that this integration cannot read."
     },
     "abort": {
       "already_configured": "This Refract account is already set up.",
@@ -37,12 +38,14 @@
         "data": {
           "scan_interval": "Update interval (minutes)",
           "fetch_history": "Fetch watch history (weekly charts and monthly wrap)",
-          "tmdb_api_key": "TMDB API key (optional, for posters and Most watched)"
+          "tmdb_api_key": "TMDB API key (optional, for posters and Most watched)",
+          "remove_tmdb_key": "Remove the saved TMDB key"
         },
         "data_description": {
           "scan_interval": "How often Refract is checked for changes.",
           "fetch_history": "Needed for 'Last 7 days', 'Average per week' and 'Monthly wrap'. History is refreshed hourly and can be many requests for large libraries.",
-          "tmdb_api_key": "A TMDB v3 API key or v4 read access token. Leave empty to turn posters and Most watched off."
+          "tmdb_api_key": "A TMDB v3 API key or v4 read access token. The saved key is not shown here: leave the field empty to keep it.",
+          "remove_tmdb_key": "Turns posters and the sections that need TMDB off."
         }
       }
     },
@@ -78,7 +81,7 @@
         },
         "config_entry_id": {
           "name": "Account",
-          "description": "Which Refract account to use. Defaults to the first one."
+          "description": "Which Refract account to use. Required when more than one account is set up."
         }
       }
     },
@@ -112,7 +115,7 @@
         },
         "config_entry_id": {
           "name": "Account",
-          "description": "Which Refract account to use. Defaults to the first one."
+          "description": "Which Refract account to use. Required when more than one account is set up."
         }
       }
     },
@@ -154,7 +157,7 @@
         },
         "config_entry_id": {
           "name": "Account",
-          "description": "Which Refract account to use. Defaults to the first one."
+          "description": "Which Refract account to use. Required when more than one account is set up."
         }
       }
     },
@@ -184,7 +187,7 @@
         },
         "config_entry_id": {
           "name": "Account",
-          "description": "Which Refract account to use. Defaults to the first one."
+          "description": "Which Refract account to use. Required when more than one account is set up."
         }
       }
     },
@@ -222,7 +225,7 @@
         },
         "config_entry_id": {
           "name": "Account",
-          "description": "Which Refract account to use. Defaults to the first one."
+          "description": "Which Refract account to use. Required when more than one account is set up."
         }
       }
     }
@@ -245,6 +248,10 @@
           "tmdb_unreachable": "Could not reach TMDB."
         }
       }
+    },
+    "missing_permissions": {
+      "title": "Your Refract key can't read anything",
+      "description": "Refract refused this key for both the library and the watch history, so there is nothing to show. In the Refract app, open Integrations > Access and connected apps and enable the library and history permissions for this key (or create a new key). This message goes away when the key can read them."
     }
   }
 }

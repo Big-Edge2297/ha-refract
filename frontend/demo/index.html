@@ -29,7 +29,7 @@
   <label>Wrap <select id="wrapstyle"><option>pages</option><option>tabs</option></select></label>
   <label>Year <select id="wrapyear"><option>always</option><option>auto</option><option>never</option></select></label>
   <label>Watch time <select id="watchstyle"><option>list</option><option>bar</option></select></label>
-  <label><input id="posters" type="checkbox" checked /> Posters (placeholder art)</label>
+  <label><input id="posters" type="checkbox" checked /> Posters (placeholder art; shown by the screenshot script)</label>
   <label>Duration <select id="dur"><option>months</option><option>days_hours</option><option>hours</option><option>auto</option></select></label>
   <label><input id="actions" type="checkbox" /> Mark watched button</label>
 </div>
@@ -114,8 +114,16 @@
   const portrait = (c1, c2) =>
     // Silhouette stand-in for a profile photo (not a real photo).
     "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="185" height="185"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient></defs><rect width="185" height="185" fill="url(#g)"/><circle cx="92" cy="72" r="34" fill="#fff" fill-opacity=".55"/><path d="M28 185c0-40 28-66 64-66s64 26 64 66z" fill="#fff" fill-opacity=".55"/></svg>`);
-  const faces = { actor: portrait("#8a6a4a", "#2f2418"), director: portrait("#4a6a7a", "#16222a"), writer: portrait("#6a4a7a", "#241630") };
-  const art = { Westworld: poster("#8a6a4a", "#2f2418", "Westworld"), "The Bear": poster("#b5483a", "#3a1712", "The Bear"), Silo: poster("#4a6a7a", "#16222a", "Silo"), Lupin: poster("#2f5d62", "#0f1f26", "Lupin") };
+  // The card only shows images from TMDB's image host, so the stand-ins are given TMDB-shaped addresses;
+  // the screenshot script answers those requests with the artwork below (in a plain browser the card
+  // falls back to the initials).
+  window.__demoArt = {};
+  const stand = (name, uri) => {
+    window.__demoArt[name] = decodeURIComponent(uri.slice("data:image/svg+xml,".length));
+    return `https://image.tmdb.org/t/p/w185/${name}.jpg`;
+  };
+  const faces = { actor: stand("demo_actor", portrait("#8a6a4a", "#2f2418")), director: stand("demo_director", portrait("#4a6a7a", "#16222a")), writer: stand("demo_writer", portrait("#6a4a7a", "#241630")) };
+  const art = { Westworld: stand("demo_westworld", poster("#8a6a4a", "#2f2418", "Westworld")), "The Bear": stand("demo_thebear", poster("#b5483a", "#3a1712", "The Bear")), Silo: stand("demo_silo", poster("#4a6a7a", "#16222a", "Silo")), Lupin: stand("demo_lupin", poster("#2f5d62", "#0f1f26", "Lupin")) };
   const days7 = [[3, 0], [0, 0], [2, 1], [4, 0], [1, 1], [0, 1], [2, 0]].map(([ep, mv], i) => ({ date: day(i - 6), episodes: ep, movies: mv }));
   const backlog = [["Westworld", 30, 63247], ["The Bear", 18, 136315], ["Silo", 12, 125988], ["Lupin", 9, 96677]].map(([title, remaining, tmdb_id]) => {
     const q = queue.find((x) => x.show.ids.tmdb === tmdb_id);

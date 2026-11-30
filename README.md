@@ -89,7 +89,7 @@ Every section is also available as a card of its own (Next up, Monthly wrap, Mos
 |---|---|---|
 | Update interval | 15 min | How often Refract is checked for changes |
 | Fetch watch history | on | Needed for *Last 7 days* and *Average per week*. The history is refreshed at most hourly. For large libraries it is many requests (200 per page); turn it off to skip them |
-| TMDB API key | empty | Optional. Adds posters and *Most watched*. See below |
+| TMDB API key | empty | Optional. Adds posters and *Most watched*. See below. The saved key is not shown again: leave the field empty to keep it, or tick *Remove the saved TMDB key* |
 
 ### Posters (optional)
 
@@ -125,7 +125,7 @@ Each show is looked up once for its poster, and the episode counts and runtimes 
 
 ## Actions
 
-Every action takes one of `refract_id`, `tmdb_id`, `imdb_id` or `tvdb_id` (for shows, the **show's** id), and an optional `config_entry_id` if you have several accounts.
+Every action takes one of `refract_id`, `tmdb_id`, `imdb_id` or `tvdb_id` (for shows, the **show's** id), and a `config_entry_id` when you have more than one account (with several accounts an action refuses to guess which one to write to).
 
 | Action | Extra fields |
 |---|---|
@@ -158,6 +158,10 @@ data:
 ```
 
 To log playback from Plex, Jellyfin, Emby or Sonarr/Radarr, trigger these actions from their webhooks or events. You need the title's TMDB, IMDb or TVDB id, which those tools provide.
+
+## Security
+
+The integration only talks to `getrefract.app` and, if you add a TMDB key, `api.themoviedb.org` (the card loads posters from `image.tmdb.org`). Your keys are removed from diagnostics and never written to logs, and everything the two services send back is checked before it is used. To report a vulnerability see [SECURITY.md](SECURITY.md).
 
 ## Languages
 

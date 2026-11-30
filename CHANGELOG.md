@@ -2,6 +2,39 @@
 
 All notable changes to the Refract integration and its dashboard card.
 
+## 0.11.0
+
+A security release. It follows a full audit of 0.10.0 (22 checks, 22 findings); every finding is fixed, each with a test.
+
+### Security
+- **The TMDB key can no longer reach a log.** A v3 key travels in the request address, and aiohttp puts that address into some error messages. Failed TMDB requests are now logged by kind only, TMDB requests never follow redirects, and Refract errors are logged without the request details
+- **Ids are checked before they become part of a request address.** `refract_id`, `imdb_id`, `tmdb_id`, `tvdb_id`, `status`, `season` and `number` of the actions, the to-do ids of the watchlist and the ids found through a search must now have the shape the services use. Before, an id such as `../library/x` could send a request to a different endpoint of the same account. The watchlist only lists and deletes titles that are really on it
+- **With more than one account, an action needs `config_entry_id`.** It used to pick the first account and write there. Now it stops with a message that says what to add. (The dashboard card's *Mark watched* looks the account up itself; as a non-admin set `config_entry_id` in the card, see the card docs)
+- **Images only from TMDB.** The integration keeps a poster or photo path only when it looks like a TMDB image path, never copies an address it was sent, and the card shows an image only from `https://image.tmdb.org`. Colors in the card configuration must be a hex color, `rgb()`/`hsl()`, a CSS variable or a color name; anything else is ignored
+- **The TMDB key is not sent back to the browser.** The options form leaves the field empty; empty keeps the saved key, and a new switch *Remove the saved TMDB key* removes it. The repair form hides what is typed. Keys that are not one line of ordinary characters, or are very long, are refused before any request
+- **Entity attributes hold only what the card reads.** The *Next up* sensor and the list of shows waiting no longer copy every field the API sends, and the number of entities made from the statistics is limited to 80
+
+### Fixed
+- **A wrongly shaped answer no longer breaks the refresh.** Refract or TMDB sending `null`, a string, a list where an object belongs, a non-JSON page, `NaN`, or entries of the wrong type is handled: bad entries are skipped, a bad whole answer is a normal failed refresh (the entities turn unavailable and come back), and a history that cannot be read keeps the last good copy
+- **A damaged cache file no longer blocks setup.** The three TMDB cache files in `.storage` are checked when they are read; whatever does not have the expected shape (or has an image address that is not a TMDB path) is dropped and fetched again. A file of a newer version is ignored instead of failing the setup
+- **TMDB is no longer asked again and again.** A title TMDB fails on is tried three times and then left alone for six hours; five failures in one refresh, or a 429, pause the run (for as long as TMDB's `Retry-After` says, at most an hour)
+- **Answers are limited in size** (8 MB) and read in pieces, a list stops at 40 pages (150 for the watch history) or when the cursor repeats, and only the 32 newest `ETag` answers are kept
+- **A key that Refract refuses to read anything with shows a repair** (*Your Refract key can't read anything*) and a refused permission is asked for again after an hour instead of at every refresh
+- **`Retry-After` of a 429 from Refract is passed on to Home Assistant** (on versions that support it)
+- **Diagnostics no longer fail on an unexpected value**, and the title of a new account, the log lines and the error texts are one short line however long or odd the text from the API is
+- **A hand-edited update interval in the options is kept inside 5 to 240 minutes**; before, 0 or a negative number made a request storm
+- **An action on the watchlist or a status no longer fetches the watch history again**; only logging a watch does
+
+### Added
+- **`SECURITY.md`** with how to report a vulnerability privately
+- **CodeQL** scans for the Python and the TypeScript every week and on every push
+- **Safer workflows.** Every workflow asks for read access only, every action is pinned to a commit, the checkout does not keep the token, and the release job gets its write token in the last step only. Dependabot also watches `tests/ha/requirements.txt`
+- **New tests** for each of the above: hostile and broken answers, damaged files, the actions and the flows, the card with hostile text, addresses and colors in every view, the hosts the integration talks to, the workflow rules, and a check that the card's source makes no requests of its own and uses no `innerHTML` or `eval`
+
+### Notes
+- New strings in all eight languages: the repair, the option to remove the TMDB key, and one flow error. Nothing else is renamed or removed
+- The demo page's stand-in posters are now served by the screenshot script (`npm run docs:screenshot`); in a plain browser the card shows the initials
+
 ## 0.10.0
 
 ### Added

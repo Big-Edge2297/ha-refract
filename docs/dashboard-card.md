@@ -240,7 +240,7 @@ Cards from before 0.4.4 that have no `layout` but hide sections or set a `sectio
 | `show_backdrops` | `true` | A blurred poster behind Next up and behind the moments page of the wrap (needs posters) |
 | `show_actions` | `false` | Show the "Mark watched" button on the next up tile |
 | `confirm_actions` | `true` | Ask for a second tap before marking watched |
-| `config_entry_id` | | Only for "Mark watched" with several Refract accounts when you're not an admin |
+| `config_entry_id` | | "Mark watched" with several Refract accounts: needed when you're not an admin (the card cannot look the account up), because the action refuses to guess which account to write to |
 | `color_movies` | `#2a78d6` | Movies color, used in every chart |
 | `color_shows` | `#eb6834` | TV shows color |
 | `color_anime` | `#1baf7a` | Anime color |

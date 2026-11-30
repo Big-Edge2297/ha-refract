@@ -16,6 +16,7 @@ from .api import RefractError, RefractScopeError
 from .const import SCOPE_LIBRARY
 from .coordinator import RefractConfigEntry, RefractCoordinator
 from .entity import RefractEntity
+from .safe import clean_text, valid_refract_id
 
 PARALLEL_UPDATES = 0
 
@@ -47,20 +48,26 @@ class RefractWatchlist(RefractEntity, TodoListEntity):
         items = []
         for entry in self.coordinator.data["watchlist"]:
             ref = (entry.get("ids") or {}).get("refract")
-            if not ref:
+            if not valid_refract_id(ref):
                 continue
-            year = f" ({entry['year']})" if entry.get("year") else ""
+            year = entry.get("year")
+            year_text = f" ({year})" if isinstance(year, int) and not isinstance(year, bool) and year else ""
+            kind = entry.get("type") if entry.get("type") in ("movie", "show") else ""
             items.append(
                 TodoItem(
                     uid=ref,
-                    summary=f"{entry.get('title', 'Untitled')}{year}",
+                    summary=f"{clean_text(entry.get('title') or 'Untitled', 120)}{year_text}",
                     status=TodoItemStatus.NEEDS_ACTION,
-                    description=("Anime " if entry.get("is_anime") else "") + str(entry.get("type", "")),
+                    description=("Anime " if entry.get("is_anime") else "") + kind,
                 )
             )
         return sorted(items, key=lambda i: (i.summary or "").lower())
 
     async def async_delete_todo_items(self, uids: list[str]) -> None:
+        # only titles of this watchlist can be removed
+        own = {item.uid for item in self.todo_items}
+        if unknown := [uid for uid in uids if uid not in own]:
+            raise HomeAssistantError(f"{len(unknown)} of the items are not on this watchlist")
         try:
             for uid in uids:
                 await self.coordinator.api.remove_from_watchlist(uid)

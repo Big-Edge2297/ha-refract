@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterator
 from datetime import date, datetime, timedelta
 from typing import Any
@@ -10,6 +11,10 @@ from homeassistant.components.calendar import CalendarEvent
 from homeassistant.util import dt as dt_util
 
 from .analytics import parse_calendar
+
+
+# A field name of the statistics becomes part of an entity id: letters, digits and "_" only
+_FIELD_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,63}\Z")
 
 
 def item_title(item: dict[str, Any]) -> str | None:
@@ -25,11 +30,14 @@ def item_title(item: dict[str, Any]) -> str | None:
 def flatten_numbers(obj: dict[str, Any], prefix: str = "", depth: int = 0) -> Iterator[tuple[str, float]]:
     """Yield (key, number) for numeric leaves, one nested level deep."""
     for key, value in obj.items():
+        if not isinstance(key, str) or not _FIELD_RE.match(key):
+            continue
         full = f"{prefix}_{key}" if prefix else key
         if isinstance(value, bool):
             continue
         if isinstance(value, (int, float)):
-            yield full, value
+            if value == value and abs(value) != float("inf"):
+                yield full, value
         elif isinstance(value, dict) and depth < 1:
             yield from flatten_numbers(value, full, depth + 1)
 

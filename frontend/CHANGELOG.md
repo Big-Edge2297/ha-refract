@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.0
+
+- **Security:** an image is shown only when it is an `https://image.tmdb.org` address; colors in the configuration must be a hex color, `rgb()`/`hsl()`, a CSS variable or a color name; bar widths stay between 0 and 100
+- **Added:** tests with hostile text, addresses and colors in every view, and a check that the card's source makes no requests of its own and uses no `innerHTML` or `eval`
+- **Changed:** the demo page's stand-in posters are served by `npm run docs:screenshot`
+
 ## 0.10.0
 
 - **Added:** the yearly wrap, a **Year** view of the monthly wrap for a whole calendar year (option `wrap_year`: `auto` in December and January, `always`, `never`)

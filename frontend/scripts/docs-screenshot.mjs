@@ -87,6 +87,12 @@ async function open({ width, scale, theme = "dark", wrapYear = "never" }) {
       return existsSync(file) ? route.fulfill({ path: file, headers: { "access-control-allow-origin": "*" } }) : route.abort();
     });
   }
+  // The card only loads images from TMDB's image host; the demo's stand-in artwork is served for those addresses
+  await page.route("**/image.tmdb.org/**", async (route) => {
+    const name = new URL(route.request().url()).pathname.split("/").pop().replace(/\.jpg$/, "");
+    const svg = await page.evaluate((n) => window.__demoArt?.[n], name).catch(() => undefined);
+    return svg ? route.fulfill({ contentType: "image/svg+xml", body: svg }) : route.abort();
+  });
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
   page.on("console", (m) => m.type() === "error" && !/Failed to load resource/.test(m.text()) && errors.push(m.text()));

@@ -1,3 +1,4 @@
+import { tmdbImage } from "./safe";
 import type { RefractKey } from "./const";
 import { accountName, splitAccountName, type Discovery } from "./discovery";
 import { isUsable, parseNum } from "./format";
@@ -269,7 +270,7 @@ export function parseShowItem(obj: any, fallbackTitle?: string): ShowItem | unde
     remaining: num(obj?.remaining_episodes),
     refractId: typeof show.ids?.refract === "string" ? show.ids.refract : undefined,
     tmdbId: num(show.ids?.tmdb),
-    posterUrl: typeof obj?.poster_url === "string" && obj.poster_url ? obj.poster_url : undefined,
+    posterUrl: tmdbImage(obj?.poster_url),
   };
 }
 
@@ -386,7 +387,7 @@ export function buildModel(hass: HomeAssistant, discovery: Discovery, config: Re
                 name: r.name,
                 hours: r.hours,
                 titles: num(r.titles) ?? 0,
-                photoUrl: typeof r.photo === "string" && r.photo ? r.photo : undefined,
+                photoUrl: tmdbImage(r.photo),
                 code: typeof r.code === "string" && r.code ? r.code : undefined,
                 decade: num(r.decade),
               }
@@ -433,7 +434,7 @@ export function buildModel(hass: HomeAssistant, discovery: Discovery, config: Re
               kind: x.kind === "movie" ? "movie" : "show",
               anime: !!x.anime,
               count: num(x.count) ?? 0,
-              poster: typeof x.poster === "string" && x.poster ? x.poster : undefined,
+              poster: tmdbImage(x.poster),
             })),
           genres: (Array.isArray(r.genres) ? r.genres : [])
             .filter((x: any) => typeof x?.name === "string")
@@ -475,7 +476,7 @@ export function buildModel(hass: HomeAssistant, discovery: Discovery, config: Re
               kind: x.kind === "movie" ? "movie" : "show",
               anime: !!x.anime,
               count: num(x.count) ?? 0,
-              poster: typeof x.poster === "string" && x.poster ? x.poster : undefined,
+              poster: tmdbImage(x.poster),
             })),
           genres: (Array.isArray(r.genres) ? r.genres : [])
             .filter((x: any) => typeof x?.name === "string")
@@ -528,7 +529,7 @@ export function buildModel(hass: HomeAssistant, discovery: Discovery, config: Re
       .map((r: any): CatchupShow | undefined => {
         const remaining = num(r?.remaining);
         if (typeof r?.title !== "string" || remaining === undefined) return undefined;
-        const posterUrl = typeof r.poster_url === "string" && r.poster_url ? r.poster_url : undefined;
+        const posterUrl = tmdbImage(r.poster_url);
         const refractId = typeof r.refract_id === "string" && r.refract_id ? r.refract_id : undefined;
         const row = {
           title: r.title,

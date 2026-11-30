@@ -16,21 +16,25 @@ from homeassistant.util import dt as dt_util
 from .api import RefractError, RefractScopeError
 from .const import DOMAIN
 from .coordinator import RefractData
+from .safe import IMDB_ID_RE, MAX_NUMERIC_ID, REFRACT_ID_RE, STATUS_RE
 
 ID_KEYS = ("refract_id", "tmdb_id", "imdb_id", "tvdb_id")
 
+_NUMERIC_ID = vol.All(vol.Coerce(int), vol.Range(min=1, max=MAX_NUMERIC_ID - 1))
 _BASE = {
     vol.Optional("config_entry_id"): cv.string,
-    vol.Optional("refract_id"): cv.string,
-    vol.Optional("tmdb_id"): vol.Coerce(int),
-    vol.Optional("imdb_id"): cv.string,
-    vol.Optional("tvdb_id"): vol.Coerce(int),
+    vol.Optional("refract_id"): vol.All(cv.string, vol.Match(REFRACT_ID_RE)),
+    vol.Optional("tmdb_id"): _NUMERIC_ID,
+    vol.Optional("imdb_id"): vol.All(cv.string, vol.Match(IMDB_ID_RE)),
+    vol.Optional("tvdb_id"): _NUMERIC_ID,
 }
 _WATCHED_AT = {vol.Optional("watched_at"): cv.datetime}
 _EPISODE = {
-    vol.Required("season"): vol.All(vol.Coerce(int), vol.Range(min=0)),
-    vol.Required("number"): vol.All(vol.Coerce(int), vol.Range(min=1)),
+    vol.Required("season"): vol.All(vol.Coerce(int), vol.Range(min=0, max=1000)),
+    vol.Required("number"): vol.All(vol.Coerce(int), vol.Range(min=1, max=100_000)),
 }
+# A status is a short lowercase word such as in_progress; new ones Refract adds still pass
+_STATUS = vol.All(cv.string, vol.Match(STATUS_RE))
 
 
 def _schema(extra: dict) -> vol.Schema:
@@ -41,6 +45,13 @@ def _runtime(hass: HomeAssistant, call: ServiceCall) -> RefractData:
     entries = hass.config_entries.async_loaded_entries(DOMAIN)
     if entry_id := call.data.get("config_entry_id"):
         entries = [e for e in entries if e.entry_id == entry_id]
+        if not entries:
+            raise ServiceValidationError("There is no loaded Refract account with that config_entry_id")
+    elif len(entries) > 1:
+        # Guessing would write to the wrong account
+        raise ServiceValidationError(
+            "More than one Refract account is set up: say which one with config_entry_id"
+        )
     if not entries:
         raise ServiceValidationError("No loaded Refract account found")
     return entries[0].runtime_data
@@ -69,6 +80,8 @@ def _action(
     hass: HomeAssistant,
     media_type_for: Callable[[ServiceCall], str],
     run: Callable[[RefractData, ServiceCall, str], Awaitable[Any]],
+    *,
+    history: bool = False,
 ):
     async def handler(call: ServiceCall) -> None:
         data = _runtime(hass, call)
@@ -82,7 +95,9 @@ def _action(
             ) from err
         except RefractError as err:
             raise HomeAssistantError(f"Refract: {err}") from err
-        data.coordinator.invalidate_history()
+        if history:
+            # only a watch (an episode or a movie) changes the history; a status or the watchlist does not
+            data.coordinator.invalidate_history()
         await data.coordinator.async_request_refresh()
 
     return handler
@@ -124,20 +139,20 @@ def async_setup_services(hass: HomeAssistant) -> None:
         DOMAIN,
         "set_status",
         _action(hass, by_field, set_status),
-        _schema({**media, vol.Required("status"): cv.string}),
+        _schema({**media, vol.Required("status"): _STATUS}),
     )
     hass.services.async_register(
         DOMAIN,
         "mark_episode_watched",
-        _action(hass, show, mark_episode),
+        _action(hass, show, mark_episode, history=True),
         _schema({**_EPISODE, **_WATCHED_AT, vol.Optional("watched", default=True): cv.boolean}),
     )
     hass.services.async_register(
-        DOMAIN, "log_movie_play", _action(hass, movie, log_movie), _schema(_WATCHED_AT)
+        DOMAIN, "log_movie_play", _action(hass, movie, log_movie, history=True), _schema(_WATCHED_AT)
     )
     hass.services.async_register(
         DOMAIN,
         "log_rewatch",
-        _action(hass, show, log_rewatch),
+        _action(hass, show, log_rewatch, history=True),
         _schema({**_EPISODE, **_WATCHED_AT}),
     )

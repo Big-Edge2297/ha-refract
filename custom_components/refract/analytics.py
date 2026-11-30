@@ -7,14 +7,25 @@ parsed defensively: unknown layouts yield nothing rather than raising.
 
 from __future__ import annotations
 
+import re
 from collections import Counter
 from collections.abc import Iterable, Iterator
 from datetime import date, timedelta
 from typing import Any
 
+
 _WATCH_KEYS = ("watched_at", "watched_on", "watched_date", "date", "day")
 _EPISODE_KEYS = ("season", "number", "episode", "episode_number")
 _AIR_KEYS = ("airs_at", "air_date", "aired_at", "air_datetime", "airdate", "aired", "date")
+
+
+# A TMDB image path as TMDB returns it: /abc123.jpg. Anything else is dropped before it can become a URL.
+IMAGE_PATH_RE = re.compile(r"^/[A-Za-z0-9_-]{1,64}\.(?:jpg|jpeg|png|webp)\Z")
+
+
+def image_path(value: Any) -> str | None:
+    """A TMDB image path (`/xyz.jpg`) or None."""
+    return value if isinstance(value, str) and IMAGE_PATH_RE.match(value) else None
 
 
 def as_date(value: Any) -> date | None:
@@ -230,6 +241,61 @@ def count_waiting(up_next: list[dict[str, Any]]) -> int:
     return sum(1 for item in up_next if has_episodes_waiting(item))
 
 
+def _short(value: Any, limit: int = 200) -> str:
+    return " ".join(str(value).split())[:limit]
+
+
+def public_up_next(item: Any) -> dict[str, Any]:
+    """The part of an up-next entry that is shown (the card reads exactly these fields).
+
+    Fields the integration does not use are left out, so whatever else the API sends cannot
+    end up in an entity's attributes.
+    """
+    if not isinstance(item, dict):
+        return {}
+    show = item.get("show") if isinstance(item.get("show"), dict) else {}
+    episode = item.get("next_episode") if isinstance(item.get("next_episode"), dict) else {}
+
+    def number(value: Any) -> int | float | None:
+        return value if isinstance(value, (int, float)) and not isinstance(value, bool) and value == value else None
+
+    out_show: dict[str, Any] = {}
+    if isinstance(show.get("title"), str):
+        out_show["title"] = _short(show["title"])
+    if number(show.get("year")) is not None:
+        out_show["year"] = show["year"]
+    if isinstance(show.get("is_anime"), bool):
+        out_show["is_anime"] = show["is_anime"]
+    ids = show.get("ids") if isinstance(show.get("ids"), dict) else {}
+    out_ids = {
+        k: (_short(v, 64) if isinstance(v, str) else v)
+        for k, v in ids.items()
+        if k in ("refract", "tmdb", "imdb", "tvdb") and isinstance(v, (str, int)) and not isinstance(v, bool)
+    }
+    if out_ids:
+        out_show["ids"] = out_ids
+    out_episode: dict[str, Any] = {}
+    for key in ("season", "number"):
+        if number(episode.get(key)) is not None:
+            out_episode[key] = episode[key]
+    if isinstance(episode.get("name"), str):
+        out_episode["name"] = _short(episode["name"])
+    for key in ("aired", "is_season_premiere", "is_season_finale", "is_mid_season_finale"):
+        if isinstance(episode.get(key), bool):
+            out_episode[key] = episode[key]
+    out: dict[str, Any] = {}
+    if out_show:
+        out["show"] = out_show
+    if out_episode:
+        out["next_episode"] = out_episode
+    if isinstance(item.get("status"), str):
+        out["status"] = _short(item["status"], 32)
+    for key in ("aired_episodes", "remaining_episodes"):
+        if number(item.get(key)) is not None:
+            out[key] = item[key]
+    return out
+
+
 def poster_candidates(up_next: list[dict[str, Any]], limit: int = 10) -> list[int]:
     """TMDB ids worth a poster: the next-up show, the biggest backlogs, then the rest."""
     ordered: list[dict[str, Any]] = []
@@ -346,6 +412,8 @@ def tmdb_tv_info(body: Any) -> dict[str, Any] | None:
         last_season = last["season_number"]
         aired = last["episode_number"] if last_season > 0 else 0
         for season in body.get("seasons") or []:
+            if not isinstance(season, dict):
+                continue
             number, count = season.get("season_number"), season.get("episode_count")
             if isinstance(number, int) and isinstance(count, int) and 0 < number < last_season:
                 aired += count
@@ -362,6 +430,44 @@ def tmdb_tv_info(body: Any) -> dict[str, Any] | None:
     if aired is None and runtime is None:
         return None
     return {"episodes": aired, "runtime": runtime}
+
+
+def _number(value: Any) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and value == value and abs(value) != float("inf")
+
+
+def valid_details(entry: Any) -> bool:
+    """Whether a stored `tv:` / `movie:` details entry has the shape the integration writes."""
+    if not isinstance(entry, dict) or as_date(entry.get("day")) is None:
+        return False
+    return all(entry.get(k) is None or _number(entry[k]) for k in ("episodes", "runtime"))
+
+
+def valid_profile(entry: Any) -> bool:
+    """Whether a stored TMDB profile has the shape `tmdb_profile` writes (anything else is fetched again)."""
+    if not isinstance(entry, dict) or as_date(entry.get("day")) is None or not isinstance(entry.get("v"), int):
+        return False
+    if entry.get("missing"):
+        return True
+    for key in ("cast", "directors", "writers"):
+        rows = entry.get(key)
+        if not isinstance(rows, list) or not all(
+            isinstance(r, list) and len(r) == 3 and isinstance(r[0], int) and not isinstance(r[0], bool)
+            and isinstance(r[1], str) and (r[2] is None or image_path(r[2])) for r in rows
+        ):
+            return False
+    countries = entry.get("countries")
+    genres = entry.get("genres")
+    return (
+        isinstance(countries, list)
+        and all(isinstance(c, list) and len(c) == 2 and all(isinstance(x, str) for x in c) for c in countries)
+        and isinstance(genres, list)
+        and all(isinstance(g, str) for g in genres)
+        and (entry.get("year") is None or (isinstance(entry["year"], int) and not isinstance(entry["year"], bool)))
+        and (entry.get("runtime") is None or _number(entry["runtime"]))
+        and (entry.get("episodes") is None or (isinstance(entry["episodes"], int) and not isinstance(entry["episodes"], bool)))
+        and (entry.get("poster") is None or image_path(entry["poster"]) is not None)
+    )
 
 
 def tmdb_movie_info(body: Any) -> dict[str, Any] | None:
@@ -588,6 +694,11 @@ def pick_candidates(
     return sorted(out.values(), key=lambda c: (-(c["count"] or 0), c["key"]))
 
 
+def _image_url(image_base: str, path: Any) -> str | None:
+    """`image_base` + a TMDB image path, or None when the path is not one."""
+    return f"{image_base}{path}" if image_path(path) else None
+
+
 def _person(entry: Any) -> list[Any] | None:
     """`[tmdb id, name, profile path]` of a TMDB cast or crew entry."""
     if not isinstance(entry, dict):
@@ -595,8 +706,7 @@ def _person(entry: Any) -> list[Any] | None:
     ident, name = entry.get("id"), entry.get("name")
     if not isinstance(ident, int) or isinstance(ident, bool) or not isinstance(name, str) or not name:
         return None
-    path = entry.get("profile_path")
-    return [ident, name, path if isinstance(path, str) and path else None]
+    return [ident, name, image_path(entry.get("profile_path"))]
 
 
 def _unique(people: Iterable[list[Any] | None], limit: int) -> list[list[Any]]:
@@ -688,7 +798,7 @@ def tmdb_profile(body: Any, kind: str) -> dict[str, Any] | None:
 
     return {
         "year": year,
-        "poster": body.get("poster_path") if isinstance(body.get("poster_path"), str) and body.get("poster_path") else None,
+        "poster": image_path(body.get("poster_path")),
         "runtime": runtime,
         "episodes": episodes if isinstance(episodes, int) and not isinstance(episodes, bool) else None,
         "genres": _genres(body, movie),
@@ -742,10 +852,10 @@ def build_top_picks(
             continue
         used += 1
         for person_id, name, path in profile.get("cast") or []:
-            credit("actor", person_id, name, minutes, photo=f"{image_base}{path}" if path else None, id=person_id)
+            credit("actor", person_id, name, minutes, photo=_image_url(image_base, path), id=person_id)
         for board, field in (("director", "directors"), ("writer", "writers")):
             for person_id, name, path in profile.get(field) or []:
-                credit(board, person_id, name, minutes, photo=f"{image_base}{path}" if path else None, id=person_id)
+                credit(board, person_id, name, minutes, photo=_image_url(image_base, path), id=person_id)
         if profile.get("year"):
             decade = profile["year"] // 10 * 10
             credit("decade", decade, f"{decade}s", minutes, decade=decade)
@@ -935,7 +1045,7 @@ def build_wraps(
             )
             row["count"] += 1
             row["minutes"] += runtime or 0
-            if prof and prof.get("poster"):
+            if prof and image_path(prof.get("poster")):
                 row["poster"] = f"{image_base}{prof['poster']}"
             for genre in (prof or {}).get("genres") or []:
                 genres.setdefault(genre, set()).add(rec["key"])
@@ -1050,7 +1160,7 @@ def build_year_wraps(
             )
             row["count"] += 1
             row["minutes"] += runtime or 0
-            if prof and prof.get("poster"):
+            if prof and image_path(prof.get("poster")):
                 row["poster"] = f"{image_base}{prof['poster']}"
             for genre in (prof or {}).get("genres") or []:
                 genres.setdefault(genre, set()).add(rec["key"])

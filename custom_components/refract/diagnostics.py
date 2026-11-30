@@ -19,6 +19,11 @@ TO_REDACT = {CONF_API_KEY, CONF_TMDB_API_KEY, "api_key", "tmdb_api_key", "userna
 _LEADERS = ("actor", "director", "writer", "decade", "genre", "country")
 
 
+def _count_by(items: list[Any], key: str) -> dict[str, int]:
+    """How many items have each value of `key`; only text values are counted (the rest is not shown)."""
+    return dict(Counter(i.get(key) for i in items if isinstance(i, dict) and isinstance(i.get(key), str)))
+
+
 def _summary(coordinator: Any) -> dict[str, Any]:
     data = coordinator.data or {}
     library = data.get("library") or []
@@ -31,7 +36,7 @@ def _summary(coordinator: Any) -> dict[str, Any]:
         "update_interval_minutes": coordinator.update_interval.total_seconds() / 60 if coordinator.update_interval else None,
         "scopes": data.get("scopes"),
         "history_enabled": data.get("history_enabled"),
-        "library": {"items": len(library), "by_status": dict(Counter(i.get("status") for i in library)), "by_type": dict(Counter(i.get("type") for i in library))},
+        "library": {"items": len(library), "by_status": _count_by(library, "status"), "by_type": _count_by(library, "type")},
         "up_next": {"shows": len(up_next), "with_episodes_waiting": count_waiting(up_next)},
         "watch_history": {
             "episode_entries": len(history.get("episodes") or []),

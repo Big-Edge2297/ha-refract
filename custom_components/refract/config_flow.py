@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from typing import Any
 
@@ -25,6 +26,7 @@ from .api import (
     RefractAuthError,
     RefractConnectionError,
     RefractError,
+    RefractRequestError,
     RefractScopeError,
 )
 from .const import (
@@ -38,7 +40,11 @@ from .const import (
     MAX_SCAN_INTERVAL,
     MIN_SCAN_INTERVAL,
 )
+from .safe import KEY_MAX_LENGTH, clean_text
 from .tmdb import async_validate_key
+
+CONF_REMOVE_TMDB_KEY = "remove_tmdb_key"
+_API_KEY_RE = re.compile(rf"^rfk_[A-Za-z0-9._-]{{1,{KEY_MAX_LENGTH - 4}}}\Z")
 
 KEY_SCHEMA = vol.Schema(
     {vol.Required(CONF_API_KEY): TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))}
@@ -52,17 +58,22 @@ class RefractConfigFlow(ConfigFlow, domain=DOMAIN):
 
     async def _validate(self, key: str) -> tuple[dict[str, Any] | None, str | None]:
         key = key.strip()
-        if not key.startswith("rfk_"):
+        if not _API_KEY_RE.match(key):
             return None, "invalid_key_format"
         api = RefractApiClient(async_get_clientsession(self.hass), key)
         try:
-            return await api.get_me(), None
+            me = await api.get_me()
+            if not isinstance(me.get("id"), (str, int)) or isinstance(me.get("id"), bool) or me.get("id") in ("", 0):
+                return None, "invalid_response"
+            return me, None
         except RefractAuthError:
             return None, "invalid_auth"
         except RefractScopeError:
             return None, "missing_profile_scope"
         except RefractConnectionError:
             return None, "cannot_connect"
+        except RefractRequestError as err:
+            return None, "invalid_response" if err.code in ("bad_response", "too_large") else "cannot_connect"
         except RefractError:
             return None, "cannot_connect"
         except Exception:  # noqa: BLE001
@@ -76,10 +87,11 @@ class RefractConfigFlow(ConfigFlow, domain=DOMAIN):
             if error:
                 errors["base"] = error
             else:
-                await self.async_set_unique_id(me["id"])
+                await self.async_set_unique_id(str(me["id"]))
                 self._abort_if_unique_id_configured()
+                name = me.get("display_name") or me.get("username")
                 return self.async_create_entry(
-                    title=me.get("display_name") or me.get("username") or "Refract",
+                    title=clean_text(name, 60) if isinstance(name, str) and name.strip() else "Refract",
                     data={CONF_API_KEY: user_input[CONF_API_KEY].strip()},
                 )
         return self.async_show_form(step_id="user", data_schema=KEY_SCHEMA, errors=errors)
@@ -96,7 +108,7 @@ class RefractConfigFlow(ConfigFlow, domain=DOMAIN):
             if error:
                 errors["base"] = error
             else:
-                await self.async_set_unique_id(me["id"])
+                await self.async_set_unique_id(str(me["id"]))
                 self._abort_if_unique_id_mismatch(reason="wrong_account")
                 return self.async_update_reload_and_abort(
                     self._get_reauth_entry(),
@@ -120,7 +132,12 @@ class RefractOptionsFlow(OptionsFlow):
         options = self.config_entry.options
         if user_input is not None:
             tmdb_key = (user_input.get(CONF_TMDB_API_KEY) or "").strip()
-            if tmdb_key and tmdb_key != options.get(CONF_TMDB_API_KEY):
+            if user_input.get(CONF_REMOVE_TMDB_KEY):
+                tmdb_key = ""
+            elif not tmdb_key:
+                # the saved key is never sent to the browser, so an empty field means "keep it"
+                tmdb_key = options.get(CONF_TMDB_API_KEY, "")
+            elif tmdb_key != options.get(CONF_TMDB_API_KEY):
                 error = await async_validate_key(async_get_clientsession(self.hass), tmdb_key)
                 if error:
                     errors[CONF_TMDB_API_KEY] = error
@@ -148,10 +165,8 @@ class RefractOptionsFlow(OptionsFlow):
                 vol.Required(
                     CONF_FETCH_HISTORY, default=options.get(CONF_FETCH_HISTORY, True)
                 ): BooleanSelector(),
-                vol.Optional(
-                    CONF_TMDB_API_KEY,
-                    description={"suggested_value": options.get(CONF_TMDB_API_KEY, "")},
-                ): TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD)),
+                vol.Optional(CONF_TMDB_API_KEY): TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD)),
+                **({vol.Optional(CONF_REMOVE_TMDB_KEY, default=False): BooleanSelector()} if options.get(CONF_TMDB_API_KEY) else {}),
             }
         )
         return self.async_show_form(step_id="init", data_schema=schema, errors=errors)

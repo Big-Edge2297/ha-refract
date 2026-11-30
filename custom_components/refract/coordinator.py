@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import time
 from datetime import timedelta
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
@@ -47,14 +49,41 @@ from .const import (
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
     HISTORY_REFRESH_MINUTES,
+    ISSUE_MISSING_PERMISSIONS,
     LOGGER,
+    MAX_SCAN_INTERVAL,
+    MIN_SCAN_INTERVAL,
     SCOPE_HISTORY,
     SCOPE_LIBRARY,
     SCOPE_PROFILE,
+    SCOPE_RECHECK_MINUTES,
     TMDB_IMAGE_BASE,
+    missing_permissions_issue_id,
 )
 from .tmdb import TmdbClient
 from .util import flatten_numbers
+
+# What reading the history or the TMDB cache can raise on data of an unexpected shape
+_SHAPE_ERRORS = (TypeError, ValueError, AttributeError, KeyError, IndexError, OverflowError)
+
+
+def scan_interval_minutes(options: Any) -> int:
+    """The polling interval from the options, kept inside the range the options form allows."""
+    value = options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value != value:
+        return DEFAULT_SCAN_INTERVAL
+    return int(min(max(value, MIN_SCAN_INTERVAL), MAX_SCAN_INTERVAL))
+
+
+def _update_failed(err: RefractRateLimitError) -> UpdateFailed:
+    """UpdateFailed that carries Refract's Retry-After (Home Assistant versions that know it)."""
+    wait = min(max(err.retry_after or 0, 30), 3600) if err.retry_after else None
+    if wait is not None:
+        try:
+            return UpdateFailed(str(err), retry_after=wait)
+        except TypeError:  # older Home Assistant: the normal interval applies
+            pass
+    return UpdateFailed(str(err))
 
 
 class RefractCoordinator(DataUpdateCoordinator[dict[str, Any]]):
@@ -70,7 +99,7 @@ class RefractCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         tmdb: TmdbClient | None = None,
     ) -> None:
         self._shape_logged = False
-        minutes = entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
+        minutes = scan_interval_minutes(entry.options)
         super().__init__(
             hass,
             LOGGER,
@@ -82,6 +111,8 @@ class RefractCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.tmdb = tmdb
         self._history: dict[str, Any] | None = None
         self._history_stale = False
+        self._denied: dict[str, float] = {}  # scope -> when to ask again after a 403
+        self._shape_warned = False
 
     def invalidate_history(self) -> None:
         """Fetch the watch history again on the next refresh (after a write)."""
@@ -106,6 +137,17 @@ class RefractCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         except RefractError as err:
             LOGGER.debug("Could not refresh the watch history, keeping the last copy: %s", err)
             return self._history
+        try:
+            return self._parse_history(episodes, movies, now)
+        except _SHAPE_ERRORS as err:
+            if not self._shape_warned:
+                self._shape_warned = True
+                LOGGER.warning(
+                    "The watch history from Refract could not be read (%s); keeping the last copy", type(err).__name__
+                )
+            return self._history
+
+    def _parse_history(self, episodes: list[dict], movies: list[dict], now) -> dict[str, Any]:
         episode_watches = list(iter_episode_watches(episodes))
         movie_plays = list(iter_play_dates(movies))
         LOGGER.debug(
@@ -118,8 +160,8 @@ class RefractCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if (episodes and not episode_watches) or (movies and not movie_plays):
             LOGGER.warning(
                 "Refract returned watch history but no dates could be read from it, so 'Last 7 days' "
-                "and 'Average per week' will be empty. Please report this with a redacted sample: %s",
-                (episodes or movies)[0],
+                "and 'Average per week' will be empty. Please report this; the fields of an entry are: %s",
+                sorted(str(k) for k in (episodes or movies)[0])[:30],
             )
         self._history = {
             "episodes": episode_watches,
@@ -132,17 +174,37 @@ class RefractCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._history_stale = False
         return self._history
 
+    def _report_permissions(self, scopes: dict[str, bool]) -> None:
+        """A repair when the key can read neither the library nor the history: nothing is left to show."""
+        issue_id = missing_permissions_issue_id(self.config_entry.entry_id)
+        if not scopes.get(SCOPE_LIBRARY) and not scopes.get(SCOPE_HISTORY):
+            ir.async_create_issue(
+                self.hass,
+                DOMAIN,
+                issue_id,
+                is_fixable=False,
+                severity=ir.IssueSeverity.WARNING,
+                translation_key=ISSUE_MISSING_PERMISSIONS,
+            )
+        else:
+            ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+
     async def _async_update_data(self) -> dict[str, Any]:
         scopes: dict[str, bool] = {}
 
         async def guard(scope: str, func, default):
-            """Run a call; a 403 means the key simply lacks that permission."""
+            """Run a call; a 403 means the key simply lacks that permission (asked again in an hour)."""
+            if time.monotonic() < self._denied.get(scope, 0.0):
+                scopes.setdefault(scope, False)
+                return default
             try:
                 result = await func()
             except RefractScopeError:
                 scopes.setdefault(scope, False)
+                self._denied[scope] = time.monotonic() + SCOPE_RECHECK_MINUTES * 60
                 return default
             scopes[scope] = True
+            self._denied.pop(scope, None)
             return result
 
         try:
@@ -158,9 +220,10 @@ class RefractCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         except RefractAuthError as err:
             raise ConfigEntryAuthFailed("Refract API key rejected") from err
         except RefractRateLimitError as err:
-            raise UpdateFailed(str(err)) from err
+            raise _update_failed(err) from err
         except RefractError as err:
             raise UpdateFailed(str(err)) from err
+        self._report_permissions(scopes)
 
         if isinstance(stats, dict) and set(stats) == {"data"} and isinstance(stats["data"], dict):
             stats = stats["data"]
@@ -171,8 +234,8 @@ class RefractCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             sample = next((i for i in library if i.get("type") == "show"), library[0])
             LOGGER.debug(
                 "Library item fields (names only): %s; progress fields: %s",
-                sorted(sample),
-                sorted(sample.get("progress") or {}),
+                sorted(str(k) for k in sample)[:40],
+                sorted(str(k) for k in (sample.get("progress") if isinstance(sample.get("progress"), dict) else {}))[:40],
             )
         flat = dict(flatten_numbers(stats)) if isinstance(stats, dict) else {}
         per_item, per_episode = average_minutes(flat)
@@ -239,31 +302,38 @@ class RefractCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             ]
             wanted = list(dict.fromkeys(recent + [(c["kind"], c["id"]) for c in candidates]))
             profiles = await self.tmdb.async_profiles(wanted)
-        if self.tmdb and library:
-            top_picks = build_top_picks(
-                candidates,
-                profiles,
-                per_episode or per_item,
-                average_movie_minutes(flat) or per_item,
-                TMDB_IMAGE_BASE,
-            )
-        if records:
-            wraps = build_wraps(
-                records,
-                profiles,
-                dt_util.now().date(),
-                per_episode or per_item,
-                average_movie_minutes(flat) or per_item,
-                TMDB_IMAGE_BASE,
-            )
-            wraps["years"] = build_year_wraps(
-                records,
-                profiles,
-                dt_util.now().date(),
-                per_episode or per_item,
-                average_movie_minutes(flat) or per_item,
-                TMDB_IMAGE_BASE,
-            )
+        try:
+            if self.tmdb and library:
+                top_picks = build_top_picks(
+                    candidates,
+                    profiles,
+                    per_episode or per_item,
+                    average_movie_minutes(flat) or per_item,
+                    TMDB_IMAGE_BASE,
+                )
+            if records:
+                wraps = build_wraps(
+                    records,
+                    profiles,
+                    dt_util.now().date(),
+                    per_episode or per_item,
+                    average_movie_minutes(flat) or per_item,
+                    TMDB_IMAGE_BASE,
+                )
+                wraps["years"] = build_year_wraps(
+                    records,
+                    profiles,
+                    dt_util.now().date(),
+                    per_episode or per_item,
+                    average_movie_minutes(flat) or per_item,
+                    TMDB_IMAGE_BASE,
+                )
+        except _SHAPE_ERRORS as err:
+            # Cached TMDB data of an unexpected shape: drop it (it is fetched again) and go on without it
+            LOGGER.warning("The cached TMDB details could not be used (%s); they are fetched again", type(err).__name__)
+            if self.tmdb:
+                self.tmdb.reset_profiles()
+            top_picks = wraps = None
 
         anime_titles = {
             str(i.get("title")).lower() for i in library if i.get("is_anime") and i.get("title")

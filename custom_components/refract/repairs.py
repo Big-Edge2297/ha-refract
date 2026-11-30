@@ -7,6 +7,7 @@ from homeassistant import data_entry_flow
 from homeassistant.components.repairs import RepairsFlow
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.selector import TextSelector, TextSelectorConfig, TextSelectorType
 
 from .const import CONF_TMDB_API_KEY, TMDB_KEY_URL
 from .tmdb import async_validate_key
@@ -40,7 +41,9 @@ class TmdbKeyRepairFlow(RepairsFlow):
                 return self.async_create_entry(data={})
         return self.async_show_form(
             step_id="confirm",
-            data_schema=vol.Schema({vol.Optional(CONF_TMDB_API_KEY): str}),
+            data_schema=vol.Schema(
+                {vol.Optional(CONF_TMDB_API_KEY): TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))}
+            ),
             # hassfest does not allow a URL inside the translated text, so it is a placeholder
             description_placeholders={"tmdb_url": TMDB_KEY_URL},
             errors=errors,

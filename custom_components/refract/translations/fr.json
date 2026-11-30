@@ -21,7 +21,8 @@
       "invalid_key_format": "Les clés Refract commencent par rfk_.",
       "missing_profile_scope": "La clé nécessite l'autorisation « See your public profile ».",
       "cannot_connect": "Impossible de joindre Refract.",
-      "unknown": "Erreur inattendue, consultez le journal."
+      "unknown": "Erreur inattendue, consultez le journal.",
+      "invalid_response": "Refract a envoyé une réponse que cette intégration ne peut pas lire."
     },
     "abort": {
       "already_configured": "Ce compte Refract est déjà configuré.",
@@ -37,12 +38,14 @@
         "data": {
           "scan_interval": "Intervalle de mise à jour (minutes)",
           "fetch_history": "Récupérer l'historique de visionnage (graphiques hebdomadaires et bilan du mois)",
-          "tmdb_api_key": "Clé API TMDB (facultative, pour les affiches et « Les plus regardés »)"
+          "tmdb_api_key": "Clé API TMDB (facultative, pour les affiches et « Les plus regardés »)",
+          "remove_tmdb_key": "Supprimer la clé TMDB enregistrée"
         },
         "data_description": {
           "scan_interval": "Fréquence de vérification des changements dans Refract.",
           "fetch_history": "Nécessaire pour « 7 derniers jours », « Moyenne par semaine » et « Bilan du mois ». L'historique est actualisé toutes les heures et peut représenter beaucoup de requêtes pour les grandes bibliothèques.",
-          "tmdb_api_key": "Une clé API TMDB v3 ou un jeton d'accès en lecture v4. Laissez vide pour désactiver les affiches et « Les plus regardés »."
+          "tmdb_api_key": "Une clé API TMDB v3 ou un jeton d'accès en lecture v4. La clé enregistrée n'est pas affichée ici : laissez le champ vide pour la conserver.",
+          "remove_tmdb_key": "Désactive les affiches et les sections qui ont besoin de TMDB."
         }
       }
     },
@@ -78,7 +81,7 @@
         },
         "config_entry_id": {
           "name": "Compte",
-          "description": "Le compte Refract à utiliser. Par défaut, le premier."
+          "description": "Le compte Refract à utiliser. Obligatoire si plusieurs comptes sont configurés."
         }
       }
     },
@@ -112,7 +115,7 @@
         },
         "config_entry_id": {
           "name": "Compte",
-          "description": "Le compte Refract à utiliser. Par défaut, le premier."
+          "description": "Le compte Refract à utiliser. Obligatoire si plusieurs comptes sont configurés."
         }
       }
     },
@@ -154,7 +157,7 @@
         },
         "config_entry_id": {
           "name": "Compte",
-          "description": "Le compte Refract à utiliser. Par défaut, le premier."
+          "description": "Le compte Refract à utiliser. Obligatoire si plusieurs comptes sont configurés."
         }
       }
     },
@@ -184,7 +187,7 @@
         },
         "config_entry_id": {
           "name": "Compte",
-          "description": "Le compte Refract à utiliser. Par défaut, le premier."
+          "description": "Le compte Refract à utiliser. Obligatoire si plusieurs comptes sont configurés."
         }
       }
     },
@@ -222,7 +225,7 @@
         },
         "config_entry_id": {
           "name": "Compte",
-          "description": "Le compte Refract à utiliser. Par défaut, le premier."
+          "description": "Le compte Refract à utiliser. Obligatoire si plusieurs comptes sont configurés."
         }
       }
     }
@@ -245,6 +248,10 @@
           "tmdb_unreachable": "Impossible de joindre TMDB."
         }
       }
+    },
+    "missing_permissions": {
+      "title": "Votre clé Refract ne peut rien lire",
+      "description": "Refract a refusé cette clé pour la bibliothèque comme pour l'historique de visionnage, il n'y a donc rien à afficher. Dans l'application Refract, ouvrez « Integrations > Access and connected apps » et activez pour cette clé les autorisations de la bibliothèque et de l'historique (ou créez une nouvelle clé). Ce message disparaît quand la clé peut les lire."
     }
   }
 }

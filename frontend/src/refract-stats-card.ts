@@ -8,6 +8,7 @@ import { ensureFlagFont, flagEmoji } from "./flags";
 import { blendedBarStyle, durationParts, durationText, fmtNumber, funStatText, isoDay, pace, shares, sparkPoints, streakDots, timeOfDay, weekdayName } from "./format";
 import { languageOf, t, tn } from "./localize";
 import { buildModel, showKey, type Average, type CatchupShow, type Model, type ShowItem, type TopPick, type WrapYear } from "./model";
+import { clampPercent, safeColor, tmdbImage } from "./safe";
 import { cardStyles } from "./styles";
 import {
   DEFAULT_CONFIG,
@@ -245,11 +246,15 @@ export class RefractStatsCard extends LitElement {
   private _colorVars(): Record<string, string> {
     const c = this._cfg;
     const vars: Record<string, string> = {};
-    if (c.color_movies) vars["--refract-color-movies"] = c.color_movies;
-    if (c.color_shows) vars["--refract-color-shows"] = c.color_shows;
-    if (c.color_anime) vars["--refract-color-anime"] = c.color_anime;
-    if (c.color_games) vars["--refract-color-games"] = c.color_games;
-    if (c.color_accent) vars["--refract-color-accent"] = c.color_accent;
+    const set = (name: string, value: unknown) => {
+      const color = safeColor(value);
+      if (color) vars[name] = color;
+    };
+    set("--refract-color-movies", c.color_movies);
+    set("--refract-color-shows", c.color_shows);
+    set("--refract-color-anime", c.color_anime);
+    set("--refract-color-games", c.color_games);
+    set("--refract-color-accent", c.color_accent);
     return vars;
   }
 
@@ -644,7 +649,8 @@ export class RefractStatsCard extends LitElement {
 
   // ----------------------------------------------------------- next up
 
-  private _poster(url: string | undefined, title: string, size: "lg" | "sm"): TemplateResult {
+  private _poster(rawUrl: string | undefined, title: string, size: "lg" | "sm"): TemplateResult {
+    const url = tmdbImage(rawUrl);
     const initial = (title.trim()[0] ?? "?").toUpperCase();
     // The initial sits underneath, so it shows when there's no poster or the image fails to load.
     return html`<div class="poster ${size}" aria-hidden="true">
@@ -713,7 +719,7 @@ export class RefractStatsCard extends LitElement {
     const watched = aired !== undefined && item.remaining !== undefined ? Math.max(0, aired - item.remaining) : undefined;
     const pct = aired && watched !== undefined ? Math.min(100, (watched / aired) * 100) : undefined;
 
-    const backdrop = posters && this._cfg.show_backdrops && item.posterUrl ? item.posterUrl : undefined;
+    const backdrop = posters && this._cfg.show_backdrops ? tmdbImage(item.posterUrl) : undefined;
     return html`<div class="panel next ${posters ? "with-poster" : ""} ${backdrop ? "has-backdrop" : ""}">
       ${backdrop ? html`<div class="backdrop" aria-hidden="true" style=${styleMap({ backgroundImage: `url("${backdrop}")` })}></div>` : nothing}
       ${posters ? this._poster(item.posterUrl, item.title, "lg") : nothing}
@@ -733,7 +739,7 @@ export class RefractStatsCard extends LitElement {
           ${this._actionButton(item)}
         </div>
         ${pct !== undefined
-          ? html`<div class="progress" role="img" aria-label="${watched} / ${aired}"><span style="width:${pct}%"></span></div>
+          ? html`<div class="progress" role="img" aria-label="${watched} / ${aired}"><span style="width:${clampPercent(pct)}%"></span></div>
               <div class="next-foot">
                 <span>${t(this.hass, "next.progress", { watched: fmtNumber(watched!, lang), aired: fmtNumber(aired!, lang) })}</span>
                 ${item.remaining !== undefined
@@ -893,7 +899,7 @@ export class RefractStatsCard extends LitElement {
     const selected = pickable && this._selected === key;
     const body = html`${posters ? this._poster(x.posterUrl, x.title, "sm") : nothing}
       <span class="c-name" title=${x.title}>${x.title}</span>
-      <div class="progress" role="img" aria-label=${progressLabel} title=${progressLabel}><span style=${styleMap({ width: `${share}%` })}></span></div>
+      <div class="progress" role="img" aria-label=${progressLabel} title=${progressLabel}><span style=${styleMap({ width: `${clampPercent(share)}%` })}></span></div>
       <b class="c-count">${fmtNumber(x.remaining, lang)}</b>`;
     if (!pickable) return html`<div class="c-row">${body}</div>`;
     return html`<div
@@ -958,8 +964,8 @@ export class RefractStatsCard extends LitElement {
       }
       if (kind === "decade") return html`<ha-icon icon="mdi:calendar-range"></ha-icon>`;
       if (kind === "genre") return html`<ha-icon icon="mdi:drama-masks"></ha-icon>`;
-      return p.photoUrl
-        ? html`<img src=${p.photoUrl} alt="" loading="lazy" referrerpolicy="no-referrer" />`
+      return tmdbImage(p.photoUrl)
+        ? html`<img src=${tmdbImage(p.photoUrl)} alt="" loading="lazy" referrerpolicy="no-referrer" />`
         : html`<span class="initials">${initials(p.name)}</span>`;
     };
 
@@ -1027,7 +1033,7 @@ export class RefractStatsCard extends LitElement {
             aria-valuemax="100"
             aria-valuenow=${percent}
           >
-            <span style=${styleMap({ width: `${percent}%` })}></span>
+            <span style=${styleMap({ width: `${clampPercent(percent)}%` })}></span>
           </div>`
         : nothing}
       ${tp.total > 0
@@ -1238,7 +1244,7 @@ export class RefractStatsCard extends LitElement {
               ${cur.genres.map(
                 (g) => html`<div class="wrap-genre">
                   <span class="wrap-genre-name">${g.name}</span>
-                  <span class="wrap-genre-bar"><span style=${styleMap({ width: `${Math.round((g.titles / maxGenre) * 100)}%` })}></span></span>
+                  <span class="wrap-genre-bar"><span style=${styleMap({ width: `${clampPercent(Math.round((g.titles / maxGenre) * 100))}%` })}></span></span>
                   <b>${fmtNumber(g.titles, lang)}</b>
                 </div>`,
               )}
@@ -1290,7 +1296,7 @@ export class RefractStatsCard extends LitElement {
         <div class="wrap-top">
           ${cur.top.map(
             (x) => html`<div class="wrap-top-row">
-              ${x.poster ? html`<img src=${x.poster} alt="" loading="lazy" referrerpolicy="no-referrer" />` : html`<span class="wrap-noposter"><ha-icon icon=${x.kind === "movie" ? "mdi:movie-open" : "mdi:television-play"}></ha-icon></span>`}
+              ${tmdbImage(x.poster) ? html`<img src=${tmdbImage(x.poster)} alt="" loading="lazy" referrerpolicy="no-referrer" />` : html`<span class="wrap-noposter"><ha-icon icon=${x.kind === "movie" ? "mdi:movie-open" : "mdi:television-play"}></ha-icon></span>`}
               <span class="pick-text">
                 <b class="pick-name">${x.title}</b>
                 <span class="pick-sub">${x.kind === "movie" ? (x.count > 1 ? t(this.hass, "wrap.plays", { n: fmtNumber(x.count, lang) }) : t(this.hass, "wrap.movie_once")) : tn(this.hass, "wrap.episodes_n", x.count, { n: fmtNumber(x.count, lang) })}</span>
@@ -1437,7 +1443,7 @@ export class RefractStatsCard extends LitElement {
               ${cur.genres.map(
                 (g) => html`<div class="wrap-genre">
                   <span class="wrap-genre-name">${g.name}</span>
-                  <span class="wrap-genre-bar"><span style=${styleMap({ width: `${Math.round((g.titles / maxGenre) * 100)}%` })}></span></span>
+                  <span class="wrap-genre-bar"><span style=${styleMap({ width: `${clampPercent(Math.round((g.titles / maxGenre) * 100))}%` })}></span></span>
                   <b>${fmtNumber(g.titles, lang)}</b>
                 </div>`,
               )}
@@ -1482,7 +1488,7 @@ export class RefractStatsCard extends LitElement {
         <div class="wrap-top">
           ${cur.top.map(
             (x) => html`<div class="wrap-top-row">
-              ${x.poster ? html`<img src=${x.poster} alt="" loading="lazy" referrerpolicy="no-referrer" />` : html`<span class="wrap-noposter"><ha-icon icon=${x.kind === "movie" ? "mdi:movie-open" : "mdi:television-play"}></ha-icon></span>`}
+              ${tmdbImage(x.poster) ? html`<img src=${tmdbImage(x.poster)} alt="" loading="lazy" referrerpolicy="no-referrer" />` : html`<span class="wrap-noposter"><ha-icon icon=${x.kind === "movie" ? "mdi:movie-open" : "mdi:television-play"}></ha-icon></span>`}
               <span class="pick-text">
                 <b class="pick-name">${x.title}</b>
                 <span class="pick-sub">${x.kind === "movie" ? (x.count > 1 ? t(this.hass, "wrap.plays", { n: fmtNumber(x.count, lang) }) : t(this.hass, "wrap.movie_once")) : tn(this.hass, "wrap.episodes_n", x.count, { n: fmtNumber(x.count, lang) })}</span>
@@ -1638,8 +1644,8 @@ export class RefractStatsCard extends LitElement {
           }
         }}
       >
-        ${this._wrapTab === "moments" && this._cfg.show_backdrops && backdrop
-          ? html`<div class="wrap-backdrop" aria-hidden="true" style=${styleMap({ backgroundImage: `url("${backdrop}")` })}></div>`
+        ${this._wrapTab === "moments" && this._cfg.show_backdrops && tmdbImage(backdrop)
+          ? html`<div class="wrap-backdrop" aria-hidden="true" style=${styleMap({ backgroundImage: `url("${tmdbImage(backdrop)}")` })}></div>`
           : nothing}
         <div class="wrap-progress">
           ${order.map(

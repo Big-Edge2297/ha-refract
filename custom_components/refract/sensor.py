@@ -18,8 +18,8 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util import dt as dt_util
 
-from .analytics import count_waiting, first_waiting
-from .const import SCOPE_HISTORY, SCOPE_LIBRARY, SCOPE_PROFILE
+from .analytics import count_waiting, first_waiting, public_up_next
+from .const import MAX_STATS_FIELDS, SCOPE_HISTORY, SCOPE_LIBRARY, SCOPE_PROFILE
 from .coordinator import RefractConfigEntry, RefractCoordinator
 from .entity import RefractEntity
 from .util import flatten_numbers, item_title
@@ -75,7 +75,7 @@ def _by_status(data: dict[str, Any]) -> dict[str, Any]:
 
 
 def _up_next_attrs(data: dict[str, Any]) -> dict[str, Any]:
-    return {"items": data["up_next"][:10]}
+    return {"items": [public_up_next(i) for i in data["up_next"][:10]]}
 
 
 def _next_up_value(data: dict[str, Any]) -> str | None:
@@ -87,7 +87,7 @@ def _next_up_attrs(data: dict[str, Any]) -> dict[str, Any]:
     waiting = first_waiting(data["up_next"])
     if not waiting:
         return {}
-    first = dict(waiting)
+    first = public_up_next(waiting)
     tmdb = ((first.get("show") or {}).get("ids") or {}).get("tmdb")
     poster = data["posters"].get(tmdb) if tmdb is not None else None
     if poster:
@@ -313,7 +313,7 @@ async def async_setup_entry(
     if scopes.get(SCOPE_HISTORY):
         entities += [
             RefractStatsSensor(coordinator, key)
-            for key, _ in flatten_numbers(coordinator.data["stats"])
+            for key, _ in list(flatten_numbers(coordinator.data["stats"]))[:MAX_STATS_FIELDS]
         ]
     async_add_entities(entities)
 
