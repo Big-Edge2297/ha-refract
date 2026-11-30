@@ -1,0 +1,8 @@
+name: Refract CodeQL configuration
+
+# The built card in www/ is generated from frontend/src (which is scanned), and the test build is
+# a copy of the tests; scanning the bundle again would only report the libraries inside it.
+paths-ignore:
+  - custom_components/refract/www
+  - frontend/.test-build
+  - frontend/node_modules

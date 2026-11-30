@@ -15,3 +15,9 @@ updates:
     schedule:
       interval: weekly
       day: monday
+  # The versions the tests were last run with (tests/ha/requirements.txt)
+  - package-ecosystem: pip
+    directory: /tests/ha
+    schedule:
+      interval: weekly
+      day: monday
