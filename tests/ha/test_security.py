@@ -26,7 +26,8 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.util import dt as dt_util
 
 from custom_components.refract import tmdb as tmdb_module
-from custom_components.refract.api import RefractApiClient, RefractInvalidIdError
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from custom_components.refract.api import RefractApiClient, RefractConnectionError, RefractInvalidIdError
 from custom_components.refract.const import (
     CONF_API_KEY,
     CONF_SCAN_INTERVAL,
@@ -805,3 +806,12 @@ async def test_13_a_full_run_talks_to_getrefract_and_tmdb_only(hass, refract_api
         urls |= set(re.findall(r"https?://[^\s\"'<>,\]}]+", json.dumps(dict(state.attributes), default=str)))
     assert {URL(u).host for u in urls} <= ALLOWED_ATTRIBUTE_HOSTS, urls
     await finish(hass, entry)
+
+
+async def test_1_a_connection_error_carries_no_chained_cause(hass, aioclient_mock) -> None:
+    """A logged traceback prints the whole chain, and aiohttp's own text can hold the URL."""
+    info = aiohttp.RequestInfo(URL(f"{API}/me"), "GET", CIMultiDictProxy(CIMultiDict()), URL(f"{API}/me"))
+    aioclient_mock.get(re.compile(re.escape(API)), exc=aiohttp.ClientResponseError(info, (), status=502, message=f"Bearer {KEY}"))
+    with pytest.raises(RefractConnectionError) as err:
+        await RefractApiClient(async_get_clientsession(hass), KEY).get_me()
+    assert err.value.__cause__ is None and KEY not in repr(err.value)

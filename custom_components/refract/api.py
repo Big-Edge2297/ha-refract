@@ -192,8 +192,9 @@ class RefractApiClient:
                         return data
                     await self._raise_for_error(resp)
         except (aiohttp.ClientError, TimeoutError, ValueError) as err:
-            # Only the kind of error: aiohttp's own text can carry the whole request URL
-            raise RefractConnectionError(f"Cannot reach Refract ({type(err).__name__})") from err
+            # Only the kind of error, and no chained cause: aiohttp's own text can carry the whole
+            # request URL, and a logged traceback would print it
+            raise RefractConnectionError(f"Cannot reach Refract ({type(err).__name__})") from None
 
     @staticmethod
     async def _raise_for_error(resp: aiohttp.ClientResponse) -> None:
