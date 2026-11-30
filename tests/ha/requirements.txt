@@ -1,5 +1,5 @@
 # What the Home Assistant tests were last run with (Python 3.13). Dependabot keeps these current.
 # The "newest" job of .github/workflows/tests.yml installs the newest versions instead, on purpose:
 # it is the one that tells when a new Home Assistant breaks the integration.
-pytest-homeassistant-custom-component==0.13.316
+pytest-homeassistant-custom-component==0.13.375
 home-assistant-frontend==20260128.6
