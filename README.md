@@ -1,6 +1,6 @@
 # **Refract Integration**
 
-[![Home Assistant Marketplace](https://img.shields.io/badge/Home%20Assistant-Marketplace-41BDF5.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=Big-Edge2297&repository=ha-refract&category=integration)
+[![Marketplace Default](https://img.shields.io/badge/Marketplace-Default-41BDF5.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=Big-Edge2297&repository=ha-refract&category=integration)
 [![GitHub Release](https://img.shields.io/github/v/release/Big-Edge2297/ha-refract)](https://github.com/Big-Edge2297/ha-refract/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/Big-Edge2297/ha-refract/total?label=downloads)](https://github.com/Big-Edge2297/ha-refract/releases)
 [![Latest release downloads](https://img.shields.io/github/downloads/Big-Edge2297/ha-refract/latest/total?label=latest%20release)](https://github.com/Big-Edge2297/ha-refract/releases/latest)
