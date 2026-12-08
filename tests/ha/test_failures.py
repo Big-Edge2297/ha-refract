@@ -31,6 +31,7 @@ async def test_an_outage_makes_the_entities_unavailable_and_they_come_back(hass,
 
 
 async def test_a_rejected_key_at_setup_asks_for_a_new_one(hass, aioclient_mock, entry) -> None:
+    aioclient_mock.get(f"{API}/changes/head", status=401, json={"error": "unauthorized"})
     aioclient_mock.get(f"{API}/me", status=401, json={"error": "unauthorized"})
     await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()

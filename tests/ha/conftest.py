@@ -44,6 +44,8 @@ def mock_refract(mock: AiohttpClientMocker, **overrides) -> None:
     routes = {
         "/me": ME, "/library": page(LIBRARY), "/up-next": page(UP_NEXT), "/stats": STATS,
         "/calendar": {"data": []}, "/history/episodes": page(EPISODES), "/history/movies": page(MOVIES),
+        "/games/sessions": page([]), "/changes/head": {"cursor": "c0"},
+        "/changes": {"data": [], "next_cursor": "c0", "has_more": False},
     }
     routes.update(overrides)
     for path, body in routes.items():

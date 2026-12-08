@@ -1419,6 +1419,38 @@ test("monthly wrap handles no firsts yet, no firsts at all, estimated hours and 
   assert.match(compact(empty.root.querySelector(".panel.wrap")), /No completed month with watches yet/);
 });
 
+test("monthly wrap shows play time on the overview and the longest binge on the moments page", async () => {
+  const month = {
+    month: "2026-10", items: 3, episodes: 3, movies: 0, titles: 1, show_titles: 1, anime_titles: 0, movie_titles: 0,
+    minutes: 120, estimated: false, days: new Array(31).fill(0).map((_, i) => (i === 3 ? 3 : 0)), active_days: 1,
+    weekend_share: 0, best_streak: 1, busiest: { day: "2026-10-04", count: 3 }, first_watch: 3, rewatch: 0, top: [], genres: [], firsts: [],
+    games: { minutes: 210, sessions: 3, games: 2, top: [{ title: "Elden Ring", minutes: 180 }, { title: "Hades II", minutes: 30 }] },
+    binge: { title: "Lupin", anime: false, count: 3, day: "2026-10-04" },
+  };
+  const hass = makeHass({ states: { ...baseStates, [`sensor.${PREFIX}monthly_wrap`]: { entity_id: "w", state: "3", attributes: { months: [month] } } } });
+  const { el, root } = await wrapRoot({}, hass);
+  const panel = () => root.querySelector(".panel.wrap")!;
+  assert.match(compact(panel()), /Games 3\.5 ?Hours played 2 ?Games played Elden Ring 3 h Hades II 0\.5 h/);
+  await press(el, ".wrap-tab", 3);
+  assert.match(compact(panel()), /Longest binge Lupin 3 episodes · Oct 4/);
+});
+
+test("monthly wrap leaves out a games block or binge of the wrong shape", async () => {
+  const month = {
+    month: "2026-10", items: 1, episodes: 1, movies: 0, titles: 1, show_titles: 1, anime_titles: 0, movie_titles: 0,
+    minutes: 40, estimated: false, days: new Array(31).fill(0), active_days: 1, weekend_share: 0, best_streak: 1,
+    busiest: { day: "2026-10-04", count: 1 }, first_watch: 1, rewatch: 0, top: [], genres: [], firsts: [],
+    games: { minutes: "lots", top: "x" },
+    binge: { title: "<img src=x onerror=alert(1)>", count: 1, day: "2026-10-04" },
+  };
+  const hass = makeHass({ states: { ...baseStates, [`sensor.${PREFIX}monthly_wrap`]: { entity_id: "w", state: "1", attributes: { months: [month] } } } });
+  const { el, root } = await wrapRoot({}, hass);
+  assert.doesNotMatch(compact(root.querySelector(".panel.wrap")), /Hours played/);
+  await press(el, ".wrap-tab", 3);
+  assert.doesNotMatch(compact(root.querySelector(".panel.wrap")), /Longest binge/);
+  assert.equal(root.querySelector(".panel.wrap img[onerror]"), null);
+});
+
 test("monthly wrap is left out without the sensor, in compact and when switched off", async () => {
   assert.equal((await wrapRoot({}, without("monthly_wrap"))).root.querySelector(".panel.wrap"), null);
   assert.equal((await wrapRoot({ layout: "compact" })).root.querySelector(".panel.wrap"), null);

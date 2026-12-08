@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
+
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.typing import ConfigType
 
 from .api import RefractApiClient
-from .const import CONF_API_KEY, CONF_TMDB_API_KEY, DOMAIN, LOGGER, missing_permissions_issue_id, tmdb_issue_id
+from .const import CONF_API_KEY, CONF_TMDB_API_KEY, DOMAIN, FEED_POLL_SECONDS, LOGGER, missing_permissions_issue_id, tmdb_issue_id
 from .coordinator import RefractConfigEntry, RefractCoordinator, RefractData
 from .frontend import async_register_card
 from .services import async_setup_services
@@ -46,6 +49,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: RefractConfigEntry) -> b
     entry.runtime_data = RefractData(api=api, coordinator=coordinator)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_async_reload))
+    # Refract's changes feed: a cheap look every minute, a refresh only when something changed
+    entry.async_on_unload(
+        async_track_time_interval(
+            hass,
+            coordinator.async_poll_changes,
+            timedelta(seconds=FEED_POLL_SECONDS),
+            name=f"refract changes {entry.entry_id}",
+            cancel_on_shutdown=True,
+        )
+    )
     return True
 
 

@@ -68,7 +68,7 @@ The *Monthly wrap* section is the integration's own version of the wraps in the 
 
 By default it looks like the app: four colored **pages**, with a story bar on top. Turn the pages with a tap on the left or right side, a swipe, the arrow keys, or by tapping a segment of the story bar. The arrows next to the month go back and forward through the months. The pages are:
 
-- **Your month, wrapped** (purple): the hours watched, with the change against the month before, how many episodes, movies, shows and anime, and your items per day, weekend share and best streak.
+- **Your month, wrapped** (purple): the hours watched, with the change against the month before, how many episodes, movies, shows and anime, and your items per day, weekend share and best streak. When Refract has play sessions for your games, a *Games* part follows: hours played, games played and your three most played games.
 - **Your tastes** (pink): shows, anime and movies as a share of the titles you watched, your top genres, and how much was a first watch and how much a rewatch.
 - **Your patterns** (teal): items and hours per day, a bar for every day of the month with the busiest day highlighted, your busiest day of the week, the share watched on weekends, your best streak and the days you watched something.
 - **Your moments** (orange): the three most watched titles with their posters, and the countries you watched a title from for the first time.
@@ -78,6 +78,8 @@ Each page opens with one sentence about the month, like the highlights in the ap
 ### Yearly wrap
 
 In **December and January** the wrap gets a **Year** button next to its arrows. It turns the card into the same four pages for a whole calendar year: *Your year, wrapped* (hours, episodes, movies, shows and anime, and the change against the year before), *Your tastes*, *Your year in months* (a bar for each month, the busiest month and day, the best streak across the whole year and the active days) and *Your moments* (the most watched titles). The running year is marked *so far* and counts the days that have gone by; in January the card opens on the year that just ended. The arrows go between years (the running one and up to two earlier ones with something watched) and the button goes back to the months.
+
+The *Moments* page of a month and of a year also shows your **longest binge**: the most episodes of one show on one day, from two episodes.
 
 Set `wrap_year: always` to have the button all year round, or `wrap_year: never` to hide it. The yearly figures are in the `years` attribute of the wrap sensor.
 
@@ -126,7 +128,7 @@ Turn posters off in the card with `show_posters: false`.
 
 Nothing to install separately. The card is bundled with the integration and loads automatically.
 
-1. Install or update the Refract integration (through HACS).
+1. Install or update the Refract integration (through the Marketplace, or HACS before Home Assistant 2026.11).
 2. Restart Home Assistant.
 3. Hard-refresh your browser (Ctrl+Shift+R, or Cmd+Shift+R on a Mac). In the mobile app, use **Settings → Companion app → Troubleshooting → Reset frontend cache**.
 4. Edit a dashboard, choose **Add card** and search for **Refract stats**.
@@ -139,7 +141,7 @@ Requires Home Assistant 2025.1 or newer.
 
 Earlier versions of this card were a separate HACS download (`Big-Edge2297/ha-refract-card`). Your existing cards keep working with the same configuration. To avoid two copies loading:
 
-1. In HACS, open **Refract Stats Card** under **Dashboard** and choose **Remove**.
+1. In **Settings → Marketplace** (or HACS before Home Assistant 2026.11), open **Refract Stats Card** and remove it.
 2. Under **Settings → Dashboards → ⋮ → Resources**, delete any `refract-stats-card.js` entry that's still listed.
 3. Restart Home Assistant and hard-refresh the browser.
 

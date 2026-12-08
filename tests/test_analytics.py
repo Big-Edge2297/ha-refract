@@ -774,3 +774,84 @@ def test_year_wrap_minutes_use_known_runtimes_then_the_averages():
     assert year["genres"][0] == {"name": "Drama", "titles": 2}
     exact = a.build_year_wraps([rec("2026-02-01", minutes=50)], {}, YEAR_TODAY)[0]
     assert exact["minutes"] == 50 and exact["estimated"] is False
+
+
+# ------------------------------------------------------------- 0.12.0: games, binges, calendar
+
+GAME = {"type": "game", "ids": {"refract": "g-1", "rmdb": None}, "title": "Elden Ring", "original_title": None, "year": 2022}
+
+
+def _session(day, minutes, game=GAME):
+    return {"id": "s", "game": game, "played_at": {"local": day, "tz": None} if day else None, "minutes": minutes}
+
+
+def test_game_sessions_keep_dated_believable_sessions_only():
+    rows = a.iter_game_sessions([
+        _session("2026-10-03T21:40:00+02:00", 90),
+        _session(None, 30),
+        _session("2026-10-03", 0),
+        _session("2026-10-03", True),
+        _session("2026-10-03", 24 * 60 + 1),
+        _session("2026-10-04", 15, {**GAME, "ids": {"refract": "../x"}, "title": "Hostile\nname"}),
+        "nonsense",
+    ])
+    assert rows == [
+        {"day": "2026-10-03", "key": "game:g-1", "title": "Elden Ring", "minutes": 90},
+        {"day": "2026-10-04", "key": "game:?:Hostile name", "title": "Hostile name", "minutes": 15},
+    ]
+    assert a.iter_game_sessions({"data": []}) == []
+
+
+def test_calendar_games_are_listed_by_day_and_never_become_episodes():
+    payload = {
+        "data": [],
+        "games": [
+            {"game": {**GAME, "title": "Zelda"}, "release_date": "2026-11-21"},
+            {"game": GAME, "release_date": "2026-11-20"},
+            {"game": {**GAME, "title": None}, "release_date": "2026-11-20"},
+            {"game": GAME, "release_date": None},
+            "x",
+        ],
+    }
+    assert a.parse_calendar_games(payload) == [
+        {"date": "2026-11-20", "title": "Elden Ring"},
+        {"date": "2026-11-21", "title": "Zelda"},
+    ]
+    assert a.parse_calendar(payload) == []
+    assert a.parse_calendar_games([]) == [] and a.parse_calendar_games({"games": "x"}) == []
+
+
+def _rec(day, key="show:1", title="Lupin", kind="show"):
+    return {"day": day, "kind": kind, "id": 1, "key": key, "title": title, "anime": False, "rewatch": False, "minutes": 40}
+
+
+def test_the_longest_binge_is_the_most_episodes_of_one_show_in_a_day():
+    recs = [_rec("2026-10-02"), _rec("2026-10-02"), _rec("2026-10-02"), _rec("2026-10-05", "show:2", "Dark"), _rec("2026-10-05", "show:2", "Dark"),
+            _rec("2026-10-06", "movie:3", "Heat", "movie"), _rec("2026-10-06", "movie:3", "Heat", "movie"), _rec("2026-10-06", "movie:3", "Heat", "movie")]
+    wraps = a.build_wraps(recs, {}, date(2026, 11, 6), 40, 100)
+    october = wraps["months"][0]
+    assert october["binge"] == {"title": "Lupin", "anime": False, "count": 3, "day": "2026-10-02"}
+    assert a.build_year_wraps(recs, {}, date(2026, 11, 6), 40, 100)[0]["binge"]["count"] == 3
+    single = a.build_wraps([_rec("2026-10-02")], {}, date(2026, 11, 6), 40, 100)
+    assert "binge" not in single["months"][0]
+
+
+def test_a_tie_between_binges_goes_to_the_earlier_day():
+    recs = [_rec("2026-10-09"), _rec("2026-10-09"), _rec("2026-10-02", "show:2", "Dark"), _rec("2026-10-02", "show:2", "Dark")]
+    assert a.build_wraps(recs, {}, date(2026, 11, 6), 40, 100)["months"][0]["binge"]["title"] == "Dark"
+
+
+def test_a_month_with_only_games_is_in_the_wraps():
+    games = a.iter_game_sessions([_session("2026-09-12", 120), _session("2026-09-13", 30, {**GAME, "ids": {"refract": "g-2"}, "title": "Hades"})])
+    wraps = a.build_wraps([], {}, date(2026, 11, 6), 40, 100, games=games)
+    (september,) = wraps["months"]
+    assert september["month"] == "2026-09" and september["items"] == 0 and september["weekend_share"] == 0
+    assert september["games"] == {"minutes": 150, "sessions": 2, "games": 2, "top": [{"title": "Elden Ring", "minutes": 120}, {"title": "Hades", "minutes": 30}]}
+    (year,) = a.build_year_wraps([], {}, date(2026, 11, 6), 40, 100, games=games)
+    assert year["year"] == 2026 and year["games"]["minutes"] == 150 and year["items"] == 0
+
+
+def test_games_outside_the_window_are_left_out_and_wraps_without_games_have_no_block():
+    games = a.iter_game_sessions([_session("2024-01-02", 60)])
+    wraps = a.build_wraps([_rec("2026-10-02")], {}, date(2026, 11, 6), 40, 100, games=games)
+    assert [m["month"] for m in wraps["months"]] == ["2026-10"] and "games" not in wraps["months"][0]

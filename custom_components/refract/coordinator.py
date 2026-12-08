@@ -22,6 +22,7 @@ from .analytics import (
     build_top_picks,
     build_wraps,
     build_year_wraps,
+    iter_game_sessions,
     iter_watch_records,
     finish_lookups,
     busiest_day,
@@ -42,12 +43,17 @@ from .api import (
     RefractError,
     RefractRateLimitError,
     RefractScopeError,
+    RefractSyncResetError,
 )
 from .const import (
     CONF_FETCH_HISTORY,
     CONF_SCAN_INTERVAL,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
+    FEED_MAX_PAGES,
+    FEED_PAUSE_MINUTES,
+    FEED_REFRESH_GAP_SECONDS,
+    HISTORY_FEED_MINUTES,
     HISTORY_REFRESH_MINUTES,
     ISSUE_MISSING_PERMISSIONS,
     LOGGER,
@@ -62,6 +68,9 @@ from .const import (
 )
 from .tmdb import TmdbClient
 from .util import flatten_numbers
+
+# Changes after which the watch history (or the play sessions) are worth reading again
+_WATCH_CHANGES = frozenset({"episode_watch", "movie_play", "show_rewatch", "game_session", "game_playthrough"})
 
 # What reading the history or the TMDB cache can raise on data of an unexpected shape
 _SHAPE_ERRORS = (TypeError, ValueError, AttributeError, KeyError, IndexError, OverflowError)
@@ -113,6 +122,13 @@ class RefractCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._history_stale = False
         self._denied: dict[str, float] = {}  # scope -> when to ask again after a 403
         self._shape_warned = False
+        # Changes feed (see async_poll_changes)
+        self._cursor: str | None = None
+        self._feed_paused_until = 0.0
+        self._feed_pending = False
+        self._feed_active = False
+        self._history_feed_stale = False
+        self._last_refresh = 0.0
 
     def invalidate_history(self) -> None:
         """Fetch the watch history again on the next refresh (after a write)."""
@@ -123,12 +139,11 @@ class RefractCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if not self.config_entry.options.get(CONF_FETCH_HISTORY, True) or not has_scope:
             return None
         now = dt_util.utcnow()
-        if (
-            self._history
-            and not self._history_stale
-            and now - self._history["at"] < timedelta(minutes=HISTORY_REFRESH_MINUTES)
-        ):
-            return self._history
+        if self._history and not self._history_stale:
+            age = now - self._history["at"]
+            feed_due = self._history_feed_stale and age >= timedelta(minutes=HISTORY_FEED_MINUTES)
+            if not feed_due and age < timedelta(minutes=HISTORY_REFRESH_MINUTES):
+                return self._history
         try:
             episodes = await self.api.get_episode_history()
             movies = await self.api.get_movie_history()
@@ -137,8 +152,9 @@ class RefractCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         except RefractError as err:
             LOGGER.debug("Could not refresh the watch history, keeping the last copy: %s", err)
             return self._history
+        sessions = await self._async_game_sessions()
         try:
-            return self._parse_history(episodes, movies, now)
+            return self._parse_history(episodes, movies, now, sessions)
         except _SHAPE_ERRORS as err:
             if not self._shape_warned:
                 self._shape_warned = True
@@ -147,7 +163,19 @@ class RefractCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 )
             return self._history
 
-    def _parse_history(self, episodes: list[dict], movies: list[dict], now) -> dict[str, Any]:
+    async def _async_game_sessions(self) -> list[dict] | None:
+        """Play sessions for the wraps; None (the last copy is kept) when Refract can't give them."""
+        try:
+            return await self.api.get_game_sessions()
+        except RefractAuthError:
+            raise
+        except RefractError as err:
+            LOGGER.debug("No game sessions from Refract (%s)", type(err).__name__)
+            return None
+
+    def _parse_history(
+        self, episodes: list[dict], movies: list[dict], now, sessions: list[dict] | None = None
+    ) -> dict[str, Any]:
         episode_watches = list(iter_episode_watches(episodes))
         movie_plays = list(iter_play_dates(movies))
         LOGGER.debug(
@@ -169,10 +197,100 @@ class RefractCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "episode_counts": watch_counts(episodes, "show"),
             "movie_counts": watch_counts(movies, "movie"),
             "records": iter_watch_records(episodes, movies),
+            "games": iter_game_sessions(sessions)
+            if sessions is not None
+            else (self._history or {}).get("games", []),
             "at": now,
         }
         self._history_stale = False
+        self._history_feed_stale = False
         return self._history
+
+    # ------------------------------------------------------------ changes feed
+    @property
+    def feed_status(self) -> dict[str, Any]:
+        """For diagnostics: whether the changes feed is followed, and whether it is paused."""
+        return {
+            "active": self._feed_active,
+            "paused": time.monotonic() < self._feed_paused_until,
+            "pending": self._feed_pending,
+        }
+
+    def _pause_feed(self, seconds: float) -> None:
+        self._feed_paused_until = time.monotonic() + seconds
+        self._feed_active = False
+
+    async def _async_take_head(self) -> None:
+        """Take the feed's "now" before a full read, so a change made during the read is still seen."""
+        if self._cursor is not None or time.monotonic() < self._feed_paused_until:
+            return
+        try:
+            self._cursor = await self.api.get_changes_head()
+            self._feed_active = True
+        except RefractAuthError:
+            return  # the reads that follow report it
+        except RefractRateLimitError as err:
+            self._pause_feed(min(max(err.retry_after or 60, 60), 3600))
+        except RefractError as err:
+            # switched off (503), not offered to this key, or not there at all: the scan interval still works
+            LOGGER.debug("Refract's changes feed is not available (%s); checking again later", type(err).__name__)
+            self._pause_feed(FEED_PAUSE_MINUTES * 60)
+
+    async def async_poll_changes(self, _now: Any = None) -> None:
+        """Called every minute: read the changes since the last look and refresh when there are any.
+
+        Refreshes come at most every FEED_REFRESH_GAP_SECONDS; a change that arrives sooner waits for
+        the next poll. Changes to watches also mark the watch history for a new read.
+        """
+        if time.monotonic() < self._feed_paused_until or not self.last_update_success:
+            return
+        if self._cursor is None:
+            # the head comes with the next refresh; nothing to compare against until then
+            if self._feed_pending:
+                await self._async_refresh_for_feed()
+            return
+        changed = watched = False
+        cursor = self._cursor
+        try:
+            for _ in range(FEED_MAX_PAGES):
+                page = await self.api.get_changes(cursor)
+                for change in page["data"]:
+                    changed = True
+                    if change.get("type") in _WATCH_CHANGES:
+                        watched = True
+                cursor = page["next_cursor"]
+                if not page["has_more"]:
+                    break
+        except RefractSyncResetError:
+            # the cursor can't be brought up to date: read everything again, with a new head
+            self._cursor = None
+            self._history_stale = True
+            self._feed_pending = True
+            await self._async_refresh_for_feed()
+            return
+        except RefractRateLimitError as err:
+            self._pause_feed(min(max(err.retry_after or 120, 60), 3600))
+            return
+        except RefractAuthError:
+            return  # the next refresh reports it
+        except RefractError as err:
+            LOGGER.debug("Reading Refract's changes failed (%s); pausing the feed", type(err).__name__)
+            self._pause_feed(FEED_PAUSE_MINUTES * 60)
+            return
+        self._cursor = cursor
+        self._feed_active = True
+        if watched:
+            self._history_feed_stale = True
+        if changed:
+            self._feed_pending = True
+        if self._feed_pending:
+            await self._async_refresh_for_feed()
+
+    async def _async_refresh_for_feed(self) -> None:
+        if time.monotonic() - self._last_refresh < FEED_REFRESH_GAP_SECONDS:
+            return
+        self._feed_pending = False
+        await self.async_request_refresh()
 
     def _report_permissions(self, scopes: dict[str, bool]) -> None:
         """A repair when the key can read neither the library nor the history: nothing is left to show."""
@@ -207,6 +325,8 @@ class RefractCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._denied.pop(scope, None)
             return result
 
+        self._feed_pending = False  # this refresh reads everything the feed reported so far
+        await self._async_take_head()
         try:
             me = await guard(SCOPE_PROFILE, self.api.get_me, None)
             library = await guard(SCOPE_LIBRARY, self.api.get_library, [])
@@ -283,6 +403,7 @@ class RefractCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         top_picks = None
         wraps = None
         records = (history or {}).get("records") or []
+        game_records = (history or {}).get("games") or []
         profiles: dict[str, dict[str, Any]] = {}
         candidates = (
             pick_candidates(
@@ -311,7 +432,7 @@ class RefractCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     average_movie_minutes(flat) or per_item,
                     TMDB_IMAGE_BASE,
                 )
-            if records:
+            if records or game_records:
                 wraps = build_wraps(
                     records,
                     profiles,
@@ -319,6 +440,7 @@ class RefractCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     per_episode or per_item,
                     average_movie_minutes(flat) or per_item,
                     TMDB_IMAGE_BASE,
+                    games=game_records,
                 )
                 wraps["years"] = build_year_wraps(
                     records,
@@ -327,6 +449,7 @@ class RefractCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     per_episode or per_item,
                     average_movie_minutes(flat) or per_item,
                     TMDB_IMAGE_BASE,
+                    games=game_records,
                 )
         except _SHAPE_ERRORS as err:
             # Cached TMDB data of an unexpected shape: drop it (it is fetched again) and go on without it
@@ -335,6 +458,7 @@ class RefractCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 self.tmdb.reset_profiles()
             top_picks = wraps = None
 
+        self._last_refresh = time.monotonic()
         anime_titles = {
             str(i.get("title")).lower() for i in library if i.get("is_anime") and i.get("title")
         }

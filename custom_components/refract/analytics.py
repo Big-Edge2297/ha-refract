@@ -933,6 +933,78 @@ def iter_watch_records(episodes: Any, movies: Any) -> list[dict[str, Any]]:
     return out
 
 
+# A Refract id, as safe.REFRACT_ID_RE (this module stays free of package imports: it is tested alone)
+_REFRACT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}\Z")
+
+# The longest single session that is believed; anything longer is a logging mistake
+_MAX_SESSION_MINUTES = 24 * 60
+
+
+def _game_title(game: Any) -> str:
+    if not isinstance(game, dict):
+        return ""
+    title = game.get("title") or game.get("original_title")
+    return _short(title, 120) if isinstance(title, str) else ""
+
+
+def iter_game_sessions(sessions: Any) -> list[dict[str, Any]]:
+    """One record per dated play session: day, game key and title, minutes. Undated sessions are left out."""
+    out: list[dict[str, Any]] = []
+    for entry in sessions if isinstance(sessions, list) else []:
+        if not isinstance(entry, dict):
+            continue
+        day = as_date(entry.get("played_at"))
+        minutes = entry.get("minutes")
+        if day is None or isinstance(minutes, bool) or not isinstance(minutes, (int, float)) or not 0 < minutes <= _MAX_SESSION_MINUTES:
+            continue
+        game = entry.get("game")
+        ids = game.get("ids") if isinstance(game, dict) else None
+        rid = ids.get("refract") if isinstance(ids, dict) else None
+        title = _game_title(game)
+        key = f"game:{rid}" if isinstance(rid, str) and _REFRACT_ID_RE.match(rid) else f"game:?:{title}"
+        out.append({"day": day.isoformat(), "key": key, "title": title or "Game", "minutes": int(minutes)})
+    return out
+
+
+_WRAP_TOP_GAMES = 3
+
+
+def _games_summary(sessions: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """Play time, sessions, different games and the most played games of a period."""
+    if not sessions:
+        return None
+    games: dict[str, dict[str, Any]] = {}
+    for rec in sessions:
+        row = games.setdefault(rec["key"], {"title": rec["title"], "minutes": 0, "sessions": 0})
+        row["minutes"] += rec["minutes"]
+        row["sessions"] += 1
+    ranked = sorted(games.values(), key=lambda r: (-r["minutes"], r["title"]))[:_WRAP_TOP_GAMES]
+    return {
+        "minutes": sum(r["minutes"] for r in sessions),
+        "sessions": len(sessions),
+        "games": len(games),
+        "top": [{"title": r["title"], "minutes": r["minutes"]} for r in ranked],
+    }
+
+
+def _longest_binge(recs: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """Most episodes of one show on one day (two or more), the earliest day winning a tie."""
+    per: dict[tuple[str, str], int] = {}
+    titles: dict[str, tuple[str, bool]] = {}
+    for rec in recs:
+        if rec["kind"] != "show":
+            continue
+        per[(rec["day"], rec["key"])] = per.get((rec["day"], rec["key"]), 0) + 1
+        titles[rec["key"]] = (rec["title"], rec["anime"])
+    if not per:
+        return None
+    (day, key), count = min(per.items(), key=lambda kv: (-kv[1], kv[0][0], kv[0][1]))
+    if count < 2:
+        return None
+    title, anime = titles[key]
+    return {"title": title, "anime": anime, "count": count, "day": day}
+
+
 def _best_streak(days: list[int]) -> int:
     best = run = 0
     for count in days:
@@ -961,6 +1033,7 @@ def build_wraps(
     movie_minutes: float | None = None,
     image_base: str = "",
     months: int = WRAP_MONTHS,
+    games: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """A summary per month: the running month first (marked `partial`, "so far"), then the completed ones
     (newest first), only months with something watched.
@@ -983,6 +1056,11 @@ def build_wraps(
         ym = (int(day[:4]), int(day[5:7]))
         if ym in in_window:
             by_month.setdefault(ym, []).append(rec)
+    games_by_month: dict[tuple[int, int], list[dict[str, Any]]] = {}
+    for rec in games or []:
+        ym = (int(rec["day"][:4]), int(rec["day"][5:7]))
+        if ym in in_window:
+            games_by_month.setdefault(ym, []).append(rec)
 
     def profile_of(rec: dict[str, Any]) -> dict[str, Any] | None:
         if rec["id"] is None:
@@ -1008,8 +1086,9 @@ def build_wraps(
     out: list[dict[str, Any]] = []
     window_pending: set[str] = set()
     for year, month in wanted:
-        recs = by_month.get((year, month))
-        if not recs:
+        recs = by_month.get((year, month)) or []
+        month_games = games_by_month.get((year, month)) or []
+        if not recs and not month_games:
             continue
         days_in_month = (date(year + (month == 12), month % 12 + 1, 1) - date(year, month, 1)).days
         days = [0] * days_in_month
@@ -1066,7 +1145,7 @@ def build_wraps(
             "estimated": estimated,
             "days": days,
             "active_days": sum(1 for c in days if c),
-            "weekend_share": round(100 * weekend / len(recs)),
+            "weekend_share": round(100 * weekend / len(recs)) if recs else 0,
             "best_streak": _best_streak(days),
             "busiest": {"day": f"{year:04d}-{month:02d}-{busiest_index + 1:02d}", "count": days[busiest_index]},
             "first_watch": len(recs) - rewatches,
@@ -1080,6 +1159,10 @@ def build_wraps(
                 for name, keys in sorted(genres.items(), key=lambda kv: (-len(kv[1]), kv[0]))[:_WRAP_TOP_GENRES]
             ],
         }
+        if (binge := _longest_binge(recs)) is not None:
+            month_info["binge"] = binge
+        if (played := _games_summary(month_games)) is not None:
+            month_info["games"] = played
         if not history_pending:
             firsts = []
             for key, row in titles.items():
@@ -1105,6 +1188,7 @@ def build_year_wraps(
     movie_minutes: float | None = None,
     image_base: str = "",
     years: int = WRAP_YEARS,
+    games: list[dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
     """A summary per calendar year, the running year first (marked `partial`), then earlier years.
 
@@ -1116,6 +1200,9 @@ def build_year_wraps(
     by_year: dict[int, list[dict[str, Any]]] = {}
     for rec in records:
         by_year.setdefault(int(rec["day"][:4]), []).append(rec)
+    games_by_year: dict[int, list[dict[str, Any]]] = {}
+    for rec in games or []:
+        games_by_year.setdefault(int(rec["day"][:4]), []).append(rec)
 
     def profile_of(rec: dict[str, Any]) -> dict[str, Any] | None:
         if rec["id"] is None:
@@ -1124,8 +1211,8 @@ def build_year_wraps(
         return None if not found or found.get("missing") else found
 
     out: list[dict[str, Any]] = []
-    for year in sorted(by_year, reverse=True)[:years]:
-        recs = by_year[year]
+    for year in sorted(set(by_year) | set(games_by_year), reverse=True)[:years]:
+        recs = by_year.get(year) or []
         start = date(year, 1, 1)
         days_in_year = (date(year + 1, 1, 1) - start).days
         per_day = [0] * days_in_year
@@ -1182,7 +1269,7 @@ def build_year_wraps(
             "estimated": estimated,
             "months": months,
             "active_days": sum(1 for c in per_day if c),
-            "weekend_share": round(100 * weekend / len(recs)),
+            "weekend_share": round(100 * weekend / len(recs)) if recs else 0,
             "best_streak": _best_streak(per_day),
             "busiest_day": {"day": (start + timedelta(days=busiest_index)).isoformat(), "count": per_day[busiest_index]},
             "busiest_month": {"month": busiest_month + 1, "count": months[busiest_month]},
@@ -1197,6 +1284,10 @@ def build_year_wraps(
                 for name, keys in sorted(genres.items(), key=lambda kv: (-len(kv[1]), kv[0]))[:_WRAP_TOP_GENRES]
             ],
         }
+        if (binge := _longest_binge(recs)) is not None:
+            info["binge"] = binge
+        if (played := _games_summary(games_by_year.get(year) or [])) is not None:
+            info["games"] = played
         if year == today.year:
             info["partial"] = True
             info["elapsed_days"] = (today - start).days + 1
@@ -1235,6 +1326,22 @@ def iter_calendar_entries(
         for value in obj.values():
             if isinstance(value, (list, dict)):
                 yield from iter_calendar_entries(value, own or when, show)
+
+
+def parse_calendar_games(payload: Any) -> list[dict[str, Any]]:
+    """The planned games releasing in the calendar's window (`games`: `game`, `release_date`), by date."""
+    games = payload.get("games") if isinstance(payload, dict) else None
+    out = []
+    for entry in games if isinstance(games, list) else []:
+        if not isinstance(entry, dict):
+            continue
+        day = as_date(entry.get("release_date"))
+        title = _game_title(entry.get("game"))
+        if day is None or not title:
+            continue
+        out.append({"date": day.isoformat(), "title": title})
+    out.sort(key=lambda g: (g["date"], g["title"]))
+    return out
 
 
 def parse_calendar(payload: Any) -> list[dict[str, Any]]:

@@ -7,7 +7,7 @@ import { discover, type Discovery } from "./discovery";
 import { ensureFlagFont, flagEmoji } from "./flags";
 import { blendedBarStyle, durationParts, durationText, fmtNumber, funStatText, isoDay, pace, shares, sparkPoints, streakDots, timeOfDay, weekdayName } from "./format";
 import { languageOf, t, tn } from "./localize";
-import { buildModel, showKey, type Average, type CatchupShow, type Model, type ShowItem, type TopPick, type WrapYear } from "./model";
+import { buildModel, showKey, type Average, type CatchupShow, type Model, type ShowItem, type TopPick, type WrapBinge, type WrapGames, type WrapYear } from "./model";
 import { clampPercent, safeColor, tmdbImage } from "./safe";
 import { cardStyles } from "./styles";
 import {
@@ -1152,6 +1152,47 @@ export class RefractStatsCard extends LitElement {
     </div>`;
   }
 
+  /** Play time of a wrap period, when Refract has dated game sessions for it. */
+  private _wrapGames(games: WrapGames | undefined): TemplateResult | typeof nothing {
+    if (!games) return nothing;
+    const lang = languageOf(this.hass);
+    const hours = (minutes: number) => fmtNumber(minutes / 60, lang, minutes < 600 ? 1 : 0);
+    return html`<div class="wrap-section">${t(this.hass, "wrap.games")}</div>
+      <div class="wrap-tiles two">
+        <div class="tile"><div class="value">${hours(games.minutes)}</div><div class="muted">${t(this.hass, "wrap.play_hours")}</div></div>
+        <div class="tile"><div class="value">${fmtNumber(games.games, lang)}</div><div class="muted">${t(this.hass, "wrap.games_played")}</div></div>
+      </div>
+      ${games.top.length
+        ? html`<div class="wrap-top">
+            ${games.top.map(
+              (g) => html`<div class="wrap-top-row">
+                <span class="wrap-noposter"><ha-icon icon="mdi:gamepad-variant"></ha-icon></span>
+                <span class="pick-text">
+                  <b class="pick-name">${g.title}</b>
+                  <span class="pick-sub">${t(this.hass, "wrap.hours_short", { n: hours(g.minutes) })}</span>
+                </span>
+              </div>`,
+            )}
+          </div>`
+        : nothing}`;
+  }
+
+  /** The most episodes of one show on one day in a wrap period. */
+  private _wrapBinge(binge: WrapBinge | undefined, dayName: (iso: string) => string): TemplateResult | typeof nothing {
+    if (!binge) return nothing;
+    const lang = languageOf(this.hass);
+    return html`<div class="wrap-section">${t(this.hass, "wrap.binge")}</div>
+      <div class="wrap-top">
+        <div class="wrap-top-row">
+          <span class="wrap-noposter"><ha-icon icon="mdi:fire"></ha-icon></span>
+          <span class="pick-text">
+            <b class="pick-name">${binge.title}</b>
+            <span class="pick-sub">${tn(this.hass, "wrap.episodes_n", binge.count, { n: fmtNumber(binge.count, lang) })} · ${dayName(binge.day)}</span>
+          </span>
+        </div>
+      </div>`;
+  }
+
   private _monthlyWrap(m: Model): TemplateResult | typeof nothing {
     const wrap = m.wrap;
     if (!wrap) return nothing;
@@ -1220,7 +1261,8 @@ export class RefractStatsCard extends LitElement {
               <div class="tile"><div class="value">${fmtNumber(cur.bestStreak, lang)} <span class="muted">${tn(this.hass, "unit.day", cur.bestStreak)}</span></div><div class="muted">${t(this.hass, "wrap.streak")}</div></div>
             </div>`
           : nothing}
-        ${cur.estimated ? html`<div class="picks-foot">${t(this.hass, "wrap.estimated")}</div>` : nothing}`;
+        ${cur.estimated ? html`<div class="picks-foot">${t(this.hass, "wrap.estimated")}</div>` : nothing}
+        ${this._wrapGames(cur.games)}`;
     } else if (this._wrapTab === "tastes") {
       const parts = [
         { key: "wrap.shows", n: cur.showTitles, color: "var(--c-shows)" },
@@ -1304,6 +1346,7 @@ export class RefractStatsCard extends LitElement {
             </div>`,
           )}
         </div>
+        ${this._wrapBinge(cur.binge, dayName)}
         <div class="wrap-section">${t(this.hass, "wrap.firsts")}</div>
         ${cur.firsts === undefined
           ? html`<div class="empty">${t(this.hass, "wrap.firsts_waiting")}</div>`
@@ -1419,7 +1462,8 @@ export class RefractStatsCard extends LitElement {
               ${streakTile}
             </div>`
           : nothing}
-        ${cur.estimated ? html`<div class="picks-foot">${t(this.hass, "wrap.estimated")}</div>` : nothing}`;
+        ${cur.estimated ? html`<div class="picks-foot">${t(this.hass, "wrap.estimated")}</div>` : nothing}
+        ${this._wrapGames(cur.games)}`;
     } else if (this._wrapTab === "tastes") {
       const parts = [
         { key: "wrap.shows", n: cur.showTitles, color: "var(--c-shows)" },
@@ -1495,7 +1539,8 @@ export class RefractStatsCard extends LitElement {
               </span>
             </div>`,
           )}
-        </div>`;
+        </div>
+        ${this._wrapBinge(cur.binge, dayName)}`;
     }
 
     let insight: string | undefined;

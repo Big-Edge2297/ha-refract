@@ -31,7 +31,7 @@ async def test_diagnostics_have_the_numbers_and_none_of_the_secrets(hass, refrac
     assert summary["last_update_success"] is True
     assert summary["library"] == {"items": 5, "by_status": {"up_to_date": 1, "in_progress": 2, "completed": 1, "planned": 1}, "by_type": {"show": 3, "movie": 2}}
     assert summary["up_next"] == {"shows": 3, "with_episodes_waiting": 2}
-    assert summary["watch_history"] == {"episode_entries": 5, "movie_entries": 1, "records": 6}
+    assert summary["watch_history"] == {"episode_entries": 5, "movie_entries": 1, "records": 6, "game_sessions": 0}
     assert [m["month"] for m in summary["monthly_wrap"]["months"]] == ["2026-11", "2026-10"]
     assert summary["monthly_wrap"]["months"][0]["partial"] is True
     assert "top_picks_titles" not in text and "Lupin" not in text, "titles of the account's library stay out"

@@ -1,6 +1,6 @@
 # **Refract Integration**
 
-[![HACS Default](https://img.shields.io/badge/HACS-Default-41BDF5.svg)](https://github.com/hacs/integration)
+[![Home Assistant Marketplace](https://img.shields.io/badge/Home%20Assistant-Marketplace-41BDF5.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=Big-Edge2297&repository=ha-refract&category=integration)
 [![GitHub Release](https://img.shields.io/github/v/release/Big-Edge2297/ha-refract)](https://github.com/Big-Edge2297/ha-refract/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/Big-Edge2297/ha-refract/total?label=downloads)](https://github.com/Big-Edge2297/ha-refract/releases)
 [![Latest release downloads](https://img.shields.io/github/downloads/Big-Edge2297/ha-refract/latest/total?label=latest%20release)](https://github.com/Big-Edge2297/ha-refract/releases/latest)
@@ -14,7 +14,7 @@ Unofficial [Home Assistant](https://www.home-assistant.io/) integration for [Ref
 
 - **Sensors** for your library, watch time, streak, last 7 days, average per week, catch-up backlog, what's next and what you watched last
 - A **dashboard card** with all of that in one place, with optional posters
-- A **calendar** of upcoming episodes for the shows you follow
+- A **calendar** of upcoming episodes for the shows you follow, and the release days of the games you plan to play
 - Your **watchlist** as a to-do list
 - **Actions** to log what you watch from automations: mark an episode watched, log a movie, add to the watchlist and more
 
@@ -22,33 +22,42 @@ Unofficial [Home Assistant](https://www.home-assistant.io/) integration for [Ref
 
 ## Installation
 
-### HACS (recommended)
+### Marketplace (recommended)
 
-Refract is in the default [HACS](https://hacs.xyz) store, so no custom repository is needed.
+Refract is in the Home Assistant Marketplace, built into Home Assistant 2026.11 and newer:
 
-[![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Big-Edge2297&repository=ha-refract&category=integration)
+[![Open your Home Assistant instance and open a repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=Big-Edge2297&repository=ha-refract&category=integration)
 
-Or from within HACS:
+Or by hand:
 
-1. Open **HACS** in Home Assistant.
-2. Search for **Refract** and open it.
-3. Click **Download**, then confirm.
-4. **Restart Home Assistant**.
-5. Go to **Settings > Devices & services > Add integration**, search for **Refract** and paste your API key.
+1. Go to **Settings → Marketplace** and search for **Refract**.
+2. Open it and install it.
+3. **Restart Home Assistant**.
+4. Go to **Settings → Devices & services → Add integration**, search for **Refract** and paste your API key.
 
 [![Open your Home Assistant instance and start setting up a new integration.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=refract)
+
+Installed it through HACS before? Nothing to do: when you update to 2026.11, the Marketplace takes over, and the integration stays installed and keeps getting updates.
 
 ### Manual installation
 
 1. Download the [latest release](https://github.com/Big-Edge2297/ha-refract/releases/latest).
 2. Copy the `custom_components/refract` folder into your Home Assistant `config/custom_components/` directory.
-3. Restart Home Assistant and add the integration as in step 5 above.
+3. Restart Home Assistant and add the integration as in step 4 above.
 
-Requires Home Assistant **2025.1** or newer.
+Requires Home Assistant **2025.1** or newer. The Marketplace needs 2026.11 or newer; on older versions, install through HACS or by hand.
 
 ### Updating
 
-Update through HACS, **restart Home Assistant**, then hard-refresh your browser (Ctrl+Shift+R, or Cmd+Shift+R on a Mac) so the dashboard card reloads. In the mobile app use **Settings > Companion app > Troubleshooting > Reset frontend cache**.
+Update in **Settings → Marketplace** (or HACS on Home Assistant before 2026.11), **restart Home Assistant**, then hard-refresh your browser (Ctrl+Shift+R, or Cmd+Shift+R on a Mac) so the dashboard card reloads. In the mobile app use **Settings → Companion app → Troubleshooting → Reset frontend cache**.
+
+### Removing
+
+1. Go to **Settings → Devices & services → Refract**, open each account's three-dot menu and choose **Delete**.
+2. In **Settings → Marketplace**, open **Refract** and remove it. For a manual install, delete `config/custom_components/refract/` instead.
+3. Restart Home Assistant. Remove the card from your dashboards; the card file goes away with the integration.
+
+The TMDB caches stay in `config/.storage/` (`refract_posters`, `refract_tmdb_details` and `refract_tmdb_profiles`). Delete those three files if you want them gone too.
 
 ## Create your API key
 
@@ -87,7 +96,7 @@ Every section is also available as a card of its own (Next up, Monthly wrap, Mos
 
 | Option | Default | What it does |
 |---|---|---|
-| Update interval | 15 min | How often Refract is checked for changes |
+| Update interval | 15 min | How often everything is read again. Changes made in Refract show up sooner: the integration checks Refract's changes feed every minute and refreshes when something changed |
 | Fetch watch history | on | Needed for *Last 7 days* and *Average per week*. The history is refreshed at most hourly. For large libraries it is many requests (200 per page); turn it off to skip them |
 | TMDB API key | empty | Optional. Adds posters and *Most watched*. See below. The saved key is not shown again: leave the field empty to keep it, or tick *Remove the saved TMDB key* |
 
@@ -173,7 +182,7 @@ Not translated: the card editor (the settings you click in the card configuratio
 
 - **Estimates:** Refract's history has dates but no runtimes, so *Average per week* and the catch-up time are estimated from your average runtime per item. They are marked as estimates.
 - **Last 7 days** only counts watches that have a date recorded in Refract.
-- **Large libraries:** library counts need the whole library (pages of 200), and the history is fetched hourly. A longer update interval, or turning off *Fetch watch history*, reduces requests. Refract allows 120 requests a minute.
+- **Large libraries:** library counts need the whole library (pages of 200), and the history is fetched hourly. A longer update interval, or turning off *Fetch watch history*, reduces requests. The changes feed adds one small request a minute per account; a refresh it starts comes at most every 2 minutes, and re-reads the history at most every 10. Refract allows 120 requests a minute.
 - The response layouts of the history and calendar endpoints are parsed defensively. If a section looks wrong, please [open an issue](https://github.com/Big-Edge2297/ha-refract/issues) with a redacted sample response (remove your key and personal data).
 - Ratings and list editing aren't available through Refract's API yet.
 

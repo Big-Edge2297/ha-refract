@@ -33,7 +33,7 @@ async def async_setup_entry(
 
 
 class RefractCalendar(RefractEntity, CalendarEntity):
-    """Episodes airing for the shows you track."""
+    """Episodes airing for the shows you track, and the release days of the games you plan to play."""
 
     _attr_name = "Upcoming episodes"
     _attr_icon = "mdi:calendar-star"

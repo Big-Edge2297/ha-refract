@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.0
+
+- **Added:** a *Games* part on the overview page of the monthly and yearly wrap (hours played, games played, the three most played), when the integration reports play sessions
+- **Added:** the longest binge on the *Moments* page of a month and a year
+- **Added:** five texts in all eight languages
+
 ## 0.11.0
 
 - **Security:** an image is shown only when it is an `https://image.tmdb.org` address; colors in the configuration must be a hex color, `rgb()`/`hsl()`, a CSS variable or a color name; bar widths stay between 0 and 100

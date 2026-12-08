@@ -10,7 +10,10 @@ from typing import Any
 from homeassistant.components.calendar import CalendarEvent
 from homeassistant.util import dt as dt_util
 
-from .analytics import parse_calendar
+from .analytics import parse_calendar, parse_calendar_games
+
+# The description of a game release in the calendar (the title is the game)
+GAME_RELEASE = "Game release"
 
 
 # A field name of the statistics becomes part of an entity id: letters, digits and "_" only
@@ -62,6 +65,11 @@ def build_events(payload: Any) -> list[CalendarEvent]:
 
         events.append(
             CalendarEvent(start=start, end=end, summary=f"{ep['show']}{code}", description=ep["title"])
+        )
+    for game in parse_calendar_games(payload):
+        start = date.fromisoformat(game["date"])
+        events.append(
+            CalendarEvent(start=start, end=start + timedelta(days=1), summary=game["title"], description=GAME_RELEASE)
         )
     events.sort(key=lambda e: e.start_datetime_local)
     return events

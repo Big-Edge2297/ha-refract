@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 from collections import OrderedDict
 from typing import Any
 from urllib.parse import quote
@@ -59,11 +60,24 @@ class RefractRequestError(RefractError):
         self.code = code
 
 
+class RefractSyncResetError(RefractRequestError):
+    """The changes cursor can't be brought up to date (410 SYNC_RESET_REQUIRED): read everything again."""
+
+
 class RefractInvalidIdError(RefractRequestError):
     """An id that is not in the shape the service uses; nothing was sent."""
 
     def __init__(self, what: str) -> None:
         super().__init__(0, "invalid_id", f"Not a valid {what}")
+
+
+CURSOR_RE = re.compile(r"^[A-Za-z0-9_-]{1,200}\Z")
+
+
+def _cursor(value: Any) -> str:
+    if isinstance(value, str) and CURSOR_RE.match(value):
+        return value
+    raise RefractRequestError(200, "bad_response", "Refract sent a changes cursor in an unexpected form")
 
 
 def _no_constant(name: str) -> Any:
@@ -260,6 +274,38 @@ class RefractApiClient:
 
     async def get_movie_history(self) -> list[dict[str, Any]]:
         return await self._paginate("/history/movies", max_pages=HISTORY_MAX_PAGES)
+
+    async def get_game_sessions(self) -> list[dict[str, Any]]:
+        """Dated play sessions of the member's games (newer Refract API; empty where it isn't there)."""
+        return await self._paginate("/games/sessions", max_pages=HISTORY_MAX_PAGES)
+
+    async def get_changes_head(self) -> str:
+        """A cursor meaning "now", taken before a full read."""
+        return _cursor(_as_dict(await self._request("GET", "/changes/head"), "the changes head").get("cursor"))
+
+    async def get_changes(self, cursor: str, limit: int = 100) -> dict[str, Any]:
+        """One page of the changes feed after `cursor`: `data`, `next_cursor`, `has_more`."""
+        try:
+            page = _as_dict(
+                await self._request(
+                    "GET", "/changes", params={"cursor": _cursor(cursor), "limit": limit, "include": "games"}
+                ),
+                "the changes",
+            )
+        except RefractRequestError as err:
+            if err.status == 410:
+                raise RefractSyncResetError(410, err.code, "The changes cursor expired") from None
+            raise
+        data = page.get("data")
+        if data is None:
+            data = []
+        if not isinstance(data, list):
+            raise RefractRequestError(200, "bad_response", "Refract sent the changes in an unexpected form")
+        return {
+            "data": [c for c in data if isinstance(c, dict)],
+            "next_cursor": _cursor(page.get("next_cursor")),
+            "has_more": page.get("has_more") is True,
+        }
 
     async def get_stats(self) -> dict[str, Any]:
         return _as_dict(await self._request("GET", "/stats", use_etag=True), "the statistics")

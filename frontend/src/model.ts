@@ -122,6 +122,23 @@ export interface TopPicks {
   picks: Partial<Record<PickKind, TopPick[]>>;
 }
 
+/** Play time of a wrap's period, from Refract's dated game sessions. */
+export interface WrapGames {
+  minutes: number;
+  sessions: number;
+  /** Different games played. */
+  games: number;
+  /** Most played first. */
+  top: { title: string; minutes: number }[];
+}
+/** Most episodes of one show on one day. */
+export interface WrapBinge {
+  title: string;
+  anime: boolean;
+  count: number;
+  day: string;
+}
+
 /** One completed month of the monthly wrap. */
 export interface WrapMonth {
   /** `YYYY-MM`. */
@@ -153,6 +170,8 @@ export interface WrapMonth {
   elapsedDays?: number;
   /** Countries first seen this month; undefined until every title has its TMDB details. */
   firsts?: { code: string; name: string; title: string }[];
+  games?: WrapGames;
+  binge?: WrapBinge;
 }
 /** A calendar year of the wrap: the amounts of a month plus the 12 months, the busiest month and the streak. */
 export interface WrapYear {
@@ -180,6 +199,8 @@ export interface WrapYear {
   /** The running year: only the days up to `elapsedDays` have happened. */
   partial?: boolean;
   elapsedDays?: number;
+  games?: WrapGames;
+  binge?: WrapBinge;
 }
 export interface Wrap {
   months: WrapMonth[];
@@ -243,6 +264,28 @@ export interface Model {
 }
 
 const num = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
+
+/** The `games` block of a wrap period, or undefined when there is none or it is unusable. */
+function wrapGames(g: any): WrapGames | undefined {
+  const minutes = num(g?.minutes);
+  if (!g || typeof g !== "object" || minutes === undefined || minutes <= 0) return undefined;
+  return {
+    minutes,
+    sessions: num(g.sessions) ?? 0,
+    games: num(g.games) ?? 0,
+    top: (Array.isArray(g.top) ? g.top : [])
+      .filter((x: any) => typeof x?.title === "string" && num(x.minutes) !== undefined)
+      .slice(0, 3)
+      .map((x: any) => ({ title: x.title, minutes: x.minutes })),
+  };
+}
+
+/** The `binge` of a wrap period: two or more episodes of one show on a real day. */
+function wrapBinge(b: any): WrapBinge | undefined {
+  const count = num(b?.count);
+  if (typeof b?.title !== "string" || count === undefined || count < 2 || typeof b.day !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(b.day)) return undefined;
+  return { title: b.title, anime: !!b.anime, count, day: b.day };
+}
 const sum = (values: Array<number | undefined>): number | undefined => {
   const defined = values.filter((v): v is number => v !== undefined);
   return defined.length ? defined.reduce((a, b) => a + b, 0) : undefined;
@@ -444,6 +487,8 @@ export function buildModel(hass: HomeAssistant, discovery: Discovery, config: Re
                 .filter((x: any) => typeof x?.name === "string")
                 .map((x: any) => ({ code: String(x.code ?? ""), name: x.name, title: String(x.title ?? "") }))
             : undefined,
+          games: wrapGames(r.games),
+          binge: wrapBinge(r.binge),
         };
       })
       .filter((x: WrapMonth | undefined): x is WrapMonth => !!x);
@@ -483,6 +528,8 @@ export function buildModel(hass: HomeAssistant, discovery: Discovery, config: Re
             .map((x: any) => ({ name: x.name, titles: num(x.titles) ?? 0 })),
           partial: r.partial === true ? true : undefined,
           elapsedDays: num(r.elapsed_days),
+          games: wrapGames(r.games),
+          binge: wrapBinge(r.binge),
         };
       })
       .filter((x: WrapYear | undefined): x is WrapYear => !!x);

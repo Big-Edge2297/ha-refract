@@ -31,6 +31,13 @@ SCOPE_HISTORY = "history"
 
 # History (weekly stats) is heavy, so it is refreshed less often than the rest.
 HISTORY_REFRESH_MINUTES = 60
+# Changes feed: a cheap check every minute; a refresh at most every 2 minutes because of it, and the
+# many-page watch history again at most every 10 minutes (a binge would otherwise re-read it each time)
+FEED_POLL_SECONDS = 60
+FEED_REFRESH_GAP_SECONDS = 120
+HISTORY_FEED_MINUTES = 10
+FEED_MAX_PAGES = 10
+FEED_PAUSE_MINUTES = 30  # after the feed is switched off (503) or keeps failing
 
 TMDB_KEY_URL = "https://www.themoviedb.org/settings/api"  # where a TMDB API key is created
 TMDB_API_BASE = "https://api.themoviedb.org/3"

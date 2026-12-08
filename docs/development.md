@@ -49,4 +49,4 @@ cd frontend && npm ci && npm test && npm run build
 git add -A && git commit -m "Rebuild the card" && git push
 ```
 
-Merge it once the checks are green, then make a release as usual, because HACS users get the new card only through a release.
+Merge it once the checks are green, then make a release as usual, because Marketplace (and HACS) users get the new card only through a release.

@@ -2,6 +2,23 @@
 
 All notable changes to the Refract integration and its dashboard card.
 
+## 0.12.0
+
+### Added
+- **Game releases in the calendar.** The games you plan to play now appear in the *Upcoming episodes* calendar as all-day events on their release day (description *Game release*). Refract lists only planned games with an exact release day. The calendar keeps its name and entity id, and *Airing this week* still counts episodes only
+- **Games in the monthly and yearly wrap.** When Refract has dated play sessions, each month and year of the wrap gets a *Games* part on its overview page: hours played, how many games, and the three most played. A month with only games now has a wrap too. The figures are in the `games` block of each month and year of the wrap sensor's attributes
+- **Longest binge in the wrap.** The *Moments* page of a month and a year shows the most episodes of one show you watched on one day (from two episodes), as `binge` in the attributes
+- **Faster updates through Refract's changes feed.** The integration now asks Refract every minute whether anything changed, which costs one small request. When something did, it refreshes right away instead of waiting for the update interval. A refresh because of the feed comes at most every 2 minutes, and the watch history is read again at most every 10 minutes for new watches, so a binge doesn't flood Refract. If the feed is switched off or not available, the integration pauses it for 30 minutes and keeps working on the update interval as before
+- **Diagnostics** show whether the changes feed is followed or paused, and how many game sessions were read
+
+### Changed
+- **The README now points to the Home Assistant Marketplace** (built into Home Assistant 2026.11 and newer) for installing, updating and removing, with a new *Removing* section. HACS installs carry over to the Marketplace with nothing to do
+
+### Notes
+- No new entities and no new options. Translations of the card's five new texts are in all eight languages
+- An expired feed position (`SYNC_RESET_REQUIRED`) starts a full read with a fresh position, as Refract asks
+- Game sessions need the history permission, like the watch history. A key or a Refract account without games simply shows no games part
+
 ## 0.11.0
 
 A security release. It follows a full audit of 0.10.0 (22 checks, 22 findings); every finding is fixed, each with a test.

@@ -42,7 +42,9 @@ def _summary(coordinator: Any) -> dict[str, Any]:
             "episode_entries": len(history.get("episodes") or []),
             "movie_entries": len(history.get("movies") or []),
             "records": len(history.get("records") or []),
+            "game_sessions": len(history.get("games") or []),
         },
+        "changes_feed": getattr(coordinator, "feed_status", None),
         "stats_fields": len(data.get("stats") or {}),
         "most_watched": None
         if not top
@@ -60,6 +62,7 @@ def _summary(coordinator: Any) -> dict[str, Any]:
             "firsts_ready": wraps.get("firsts_ready"),
             "months": [
                 {k: m.get(k) for k in ("month", "items", "episodes", "movies", "minutes", "active_days", "partial", "elapsed_days", "estimated")}
+                | {"game_minutes": (m.get("games") or {}).get("minutes")}
                 for m in wraps.get("months") or []
             ],
         },
