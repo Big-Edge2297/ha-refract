@@ -2,4 +2,4 @@
 # The "newest" job of .github/workflows/tests.yml installs the newest versions instead, on purpose:
 # it is the one that tells when a new Home Assistant breaks the integration.
 pytest-homeassistant-custom-component==0.13.375
-home-assistant-frontend==20261125.1
+home-assistant-frontend==20261125.5
