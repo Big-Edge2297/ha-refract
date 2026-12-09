@@ -247,6 +247,15 @@ test("average per week draws the weekly trend when the sensor has it, and nothin
   assert.ok(svg, "the trend line is drawn");
   assert.equal(svg.querySelector("polyline")!.getAttribute("points")!.split(" ").length, 12, "one point per week");
   assert.match(svg.getAttribute("aria-label")!, /last 12 weeks/);
+  // stretched to the panel's width on a phone, with lines that keep their thickness and a round end point
+  assert.equal(svg.getAttribute("preserveAspectRatio"), "none");
+  assert.equal(svg.querySelector("polyline")!.getAttribute("vector-effect"), "non-scaling-stroke");
+  assert.equal(svg.querySelector("circle"), null, "a circle would turn into an oval when stretched");
+  // the end point sits outside the stretched svg, at the last point's place in percent
+  const end = svg.parentElement!.querySelector(".spark-end") as HTMLElement;
+  const [lx, ly] = svg.querySelector("polyline")!.getAttribute("points")!.split(" ").slice(-1)[0].split(",").map(Number);
+  assert.ok(Math.abs(parseFloat(end.style.left) - (lx / 120) * 100) < 0.01, end.style.left);
+  assert.ok(Math.abs(parseFloat(end.style.top) - (ly / 28) * 100) < 0.01, end.style.top);
   assert.equal((await mount({})).shadowRoot!.querySelector(".panel.average svg.spark"), null, "no weekly data, no line");
   const quiet = makeHass({
     states: { ...baseStates, [key]: { ...baseStates[key], attributes: { ...baseStates[key].attributes, weekly: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] } } },
@@ -1148,6 +1157,29 @@ test("loading the bundle twice doesn't throw and keeps the first registration", 
     assert.equal(customElements.get("refract-stats-card"), first, "first registration wins");
     assert.match(warnings[0], /already registered/);
   } finally {
+    console.warn = originalWarn;
+  }
+});
+
+test("a registry that misses an existing name and then throws doesn't break the page", async () => {
+  // Home Assistant's scoped registry: `get` says the name is free, `define` says it's taken
+  const { defineOnce } = await import("../src/define");
+  const registry = customElements as any;
+  const realGet = registry.get, realDefine = registry.define;
+  const warnings: string[] = [];
+  const originalWarn = console.warn;
+  console.warn = (m: string) => void warnings.push(String(m));
+  registry.get = () => undefined;
+  registry.define = () => {
+    throw new (dom.window as any).DOMException('the name "refract-stats-card" has already been used', "NotSupportedError");
+  };
+  try {
+    class Second extends (dom.window as any).HTMLElement {}
+    assert.doesNotThrow(() => defineOnce("refract-stats-card")(Second as unknown as CustomElementConstructor));
+    assert.match(warnings[0], /could not be registered \(NotSupportedError: the name "refract-stats-card" has already been used\)/);
+  } finally {
+    registry.get = realGet;
+    registry.define = realDefine;
     console.warn = originalWarn;
   }
 });

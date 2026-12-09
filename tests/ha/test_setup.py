@@ -35,7 +35,7 @@ async def test_the_integration_loads_and_every_sensor_is_one_the_card_looks_for(
     prefix = "sensor.refract_codex_"
     missing = sorted(e[len(prefix):] for e in found if e[len(prefix):] not in CARD_KEYS and not e[len(prefix):].startswith("stats_"))
     assert not missing, f"sensors the card does not look for: {missing}"
-    assert hass.states.get("calendar.refract_codex_upcoming_episodes")
+    assert hass.states.get("calendar.refract_codex_upcoming_releases")
     assert hass.states.get("todo.refract_codex_watchlist")
 
 

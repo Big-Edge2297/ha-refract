@@ -315,7 +315,7 @@ async def test_4_a_history_that_cannot_be_read_keeps_the_last_copy(hass, aioclie
     aioclient_mock._mocks[:] = [m for m in aioclient_mock._mocks if "/history/episodes" not in str(m._url)]
     aioclient_mock.get(f"{API}/history/episodes", json=[{"watched_at": {"local": 5}, "season": 1}] and page([{"watched_at": ["x"], "season": {"a": 1}}]))
     with patch("custom_components.refract.coordinator.iter_episode_watches", side_effect=AttributeError("boom")):
-        coordinator.invalidate_history()
+        coordinator._history_stale = True  # read it now
         await coordinator.async_refresh()
     assert coordinator.last_update_success is True and coordinator.data["analytics"] is not None
     assert "could not be read" in caplog.text
@@ -759,20 +759,28 @@ async def test_17_a_hand_edited_interval_gives_a_sane_coordinator(hass, aioclien
 # ------------------------------------------------------------------ 18: writes
 
 
-async def test_18_a_watchlist_change_does_not_fetch_the_history_again_but_a_watch_does(hass, refract_api) -> None:
+async def test_18_a_watchlist_change_does_not_fetch_the_history_again_and_a_watch_does_within_10_minutes(hass, refract_api) -> None:
     refract_api.put(re.compile(rf"{re.escape(API)}/(watchlist|history)/.*"), json={})
     entry = make_entry(hass)
     await setup_entry(hass, entry)
+    coordinator = entry.runtime_data.coordinator
     refract_api.mock_calls.clear()
     await hass.services.async_call(DOMAIN, "add_to_watchlist", {"media_type": "show", "refract_id": "r-1"}, blocking=True)
     await hass.async_block_till_done()
     assert calls(refract_api, "GET", "/v1/me"), "the refresh after the write ran"
     assert not calls(refract_api, "GET", "/history/")
     refract_api.mock_calls.clear()
-    await hass.services.async_call(DOMAIN, "mark_episode_watched", {"refract_id": "r-1", "season": 1, "number": 1}, blocking=True)
-    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=30))  # the refresh is debounced
-    await hass.async_block_till_done()
+    # a binge: every episode marked refreshes, but the many-page history is not read each time
+    for number in (1, 2, 3):
+        await hass.services.async_call(DOMAIN, "mark_episode_watched", {"refract_id": "r-1", "season": 1, "number": number}, blocking=True)
+        async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=30))  # the refresh is debounced
+        await hass.async_block_till_done()
+    assert calls(refract_api, "GET", "/v1/me") and not calls(refract_api, "GET", "/history/episodes")
+    # once the copy is 10 minutes old, the next refresh reads it, with the new watches
+    coordinator._history["at"] -= timedelta(minutes=10)
+    await coordinator.async_refresh()
     assert calls(refract_api, "GET", "/history/episodes")
+    assert coordinator._history_feed_stale is False
     await finish(hass, entry)
 
 

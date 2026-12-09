@@ -1,8 +1,8 @@
-"""Calendar of upcoming episodes."""
+"""Calendar of upcoming episodes and game releases."""
 
 from __future__ import annotations
 
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time
 
 from homeassistant.components.calendar import CalendarEntity, CalendarEvent
 from homeassistant.core import HomeAssistant
@@ -35,7 +35,7 @@ async def async_setup_entry(
 class RefractCalendar(RefractEntity, CalendarEntity):
     """Episodes airing for the shows you track, and the release days of the games you plan to play."""
 
-    _attr_name = "Upcoming episodes"
+    _attr_name = "Upcoming releases"
     _attr_icon = "mdi:calendar-star"
 
     def __init__(self, coordinator: RefractCoordinator) -> None:

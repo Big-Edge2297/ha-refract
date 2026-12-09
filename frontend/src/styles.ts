@@ -508,6 +508,20 @@ export const cardStyles = css`
     place-items: center;
     color: var(--secondary-text-color);
   }
+  .wrap-tiles + .wrap-top {
+    margin-top: 8px;
+  }
+  /* rows with an icon instead of a poster (games, the longest binge): as tall as their text */
+  .wrap-top-row.slim {
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
+  .wrap-top-row.slim .wrap-noposter {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    --mdc-icon-size: 18px;
+  }
   /* Refract can't be reached */
   ha-card.unreachable {
     padding: 8px 16px;
@@ -1003,14 +1017,26 @@ export const cardStyles = css`
     color: var(--secondary-text-color);
     margin: -4px 0 10px;
   }
+  /* the line stretches with its panel (half the card on a wide screen, all of it on a phone) */
+  .spark-wrap {
+    position: relative;
+    margin-top: 2px;
+    color: var(--c-accent);
+  }
   .spark {
     display: block;
     width: 100%;
-    max-width: 140px;
-    height: 28px;
-    margin-top: 2px;
-    color: var(--c-accent);
+    height: 32px;
     overflow: visible;
+  }
+  .spark-end {
+    position: absolute;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
   }
   .metric {
     font-size: 32px;
@@ -1126,9 +1152,12 @@ export const cardStyles = css`
     line-height: 1.4;
     color: var(--secondary-text-color);
   }
+  /* the week spreads over the panel, up to a comfortable width */
   .dots {
     display: flex;
-    gap: 8px;
+    justify-content: space-between;
+    gap: 2px;
+    max-width: 360px;
     margin: 6px 0 4px;
   }
   .dot-col {

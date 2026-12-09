@@ -15,5 +15,16 @@ export const defineOnce =
       );
       return;
     }
-    customElements.define(name, cls);
+    try {
+      customElements.define(name, cls);
+    } catch (err) {
+      // Home Assistant's frontend wraps the registry (scoped custom element registries); there `get`
+      // can miss a name another copy already took, and `define` then throws. Same outcome: the
+      // other copy stays, this one steps aside quietly instead of an uncaught error in the logs.
+      const e = err as Error | undefined;
+      console.warn(
+        `[refract-stats-card] <${name}> could not be registered (${e?.name ?? "error"}: ${e?.message ?? err}); ` +
+          "another copy of the card is probably loaded.",
+      );
+    }
   };

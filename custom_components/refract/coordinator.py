@@ -40,6 +40,7 @@ from .analytics import (
 from .api import (
     RefractApiClient,
     RefractAuthError,
+    RefractConnectionError,
     RefractError,
     RefractRateLimitError,
     RefractScopeError,
@@ -129,16 +130,36 @@ class RefractCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._feed_active = False
         self._history_feed_stale = False
         self._last_refresh = 0.0
+        self._probe_paused_until = 0.0
+        self._probe_allowed = False  # only after a failure the check can tell is over (connection, rate limit)
+        self._probe_failures = 0  # refreshes the check started that failed again: it backs off
+        self._refreshing = False
+        self._polling = False
+        self._history_gen = 0  # bumped by every reason to read the history again
 
     def invalidate_history(self) -> None:
-        """Fetch the watch history again on the next refresh (after a write)."""
-        self._history_stale = True
+        """A watch was written: read the history again, but at most every HISTORY_FEED_MINUTES.
+
+        The history is many pages; re-reading it after every episode marked in a binge (and again when
+        the changes feed reports the same watch) would cost far more than the few minutes it waits.
+        """
+        self._history_feed_stale = True
+        self._history_gen += 1
+
+    def _history_due(self) -> bool:
+        """A watch is waiting for the history and the copy is old enough to read it again."""
+        return bool(
+            self._history_feed_stale
+            and self._history
+            and dt_util.utcnow() - self._history["at"] >= timedelta(minutes=HISTORY_FEED_MINUTES)
+        )
 
     async def _async_history(self, has_scope: bool) -> dict[str, Any] | None:
         """Watch history, refreshed at most hourly because it is many pages."""
         if not self.config_entry.options.get(CONF_FETCH_HISTORY, True) or not has_scope:
             return None
         now = dt_util.utcnow()
+        gen = self._history_gen
         if self._history and not self._history_stale:
             age = now - self._history["at"]
             feed_due = self._history_feed_stale and age >= timedelta(minutes=HISTORY_FEED_MINUTES)
@@ -154,7 +175,7 @@ class RefractCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return self._history
         sessions = await self._async_game_sessions()
         try:
-            return self._parse_history(episodes, movies, now, sessions)
+            return self._parse_history(episodes, movies, now, sessions, gen)
         except _SHAPE_ERRORS as err:
             if not self._shape_warned:
                 self._shape_warned = True
@@ -174,7 +195,7 @@ class RefractCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return None
 
     def _parse_history(
-        self, episodes: list[dict], movies: list[dict], now, sessions: list[dict] | None = None
+        self, episodes: list[dict], movies: list[dict], now, sessions: list[dict] | None = None, gen: int | None = None
     ) -> dict[str, Any]:
         episode_watches = list(iter_episode_watches(episodes))
         movie_plays = list(iter_play_dates(movies))
@@ -202,8 +223,10 @@ class RefractCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             else (self._history or {}).get("games", []),
             "at": now,
         }
-        self._history_stale = False
-        self._history_feed_stale = False
+        # a watch written while the pages were being read may not be in them: keep it waiting
+        if gen is None or gen == self._history_gen:
+            self._history_stale = False
+            self._history_feed_stale = False
         return self._history
 
     # ------------------------------------------------------------ changes feed
@@ -242,10 +265,23 @@ class RefractCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         Refreshes come at most every FEED_REFRESH_GAP_SECONDS; a change that arrives sooner waits for
         the next poll. Changes to watches also mark the watch history for a new read.
         """
-        if time.monotonic() < self._feed_paused_until or not self.last_update_success:
+        if self._polling:
+            return  # the last look is still running (slow answers)
+        self._polling = True
+        try:
+            await self._async_poll()
+        finally:
+            self._polling = False
+
+    async def _async_poll(self) -> None:
+        if not self.last_update_success:
+            await self._async_probe_recovery()
             return
-        if self._cursor is None:
-            # the head comes with the next refresh; nothing to compare against until then
+        if self._cursor is None or time.monotonic() < self._feed_paused_until:
+            # no feed to read (paused, or its head comes with the next refresh): a watch waiting for
+            # the history, or a reset the feed asked for, still gets its refresh
+            if self._history_due():
+                self._feed_pending = True
             if self._feed_pending:
                 await self._async_refresh_for_feed()
             return
@@ -265,6 +301,7 @@ class RefractCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             # the cursor can't be brought up to date: read everything again, with a new head
             self._cursor = None
             self._history_stale = True
+            self._history_gen += 1
             self._feed_pending = True
             await self._async_refresh_for_feed()
             return
@@ -281,10 +318,36 @@ class RefractCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._feed_active = True
         if watched:
             self._history_feed_stale = True
-        if changed:
+            self._history_gen += 1
+        if changed or self._history_due():
             self._feed_pending = True
         if self._feed_pending:
             await self._async_refresh_for_feed()
+
+    async def _async_probe_recovery(self) -> None:
+        """After a failed update: one small request a minute, and a refresh as soon as Refract answers.
+
+        Without this the entities stay unavailable until the next update interval (or Refract's
+        Retry-After), however short the outage was. A rejected key is left to the re-authentication.
+        """
+        if not self._probe_allowed or self._refreshing or time.monotonic() < self._probe_paused_until:
+            return
+        try:
+            await self.api.get_me()
+        except RefractRateLimitError as err:
+            self._probe_paused_until = time.monotonic() + min(max(err.retry_after or 60, 60), 3600)
+            return
+        except RefractScopeError:
+            pass  # a key without the profile permission: Refract answered, which is all this asks
+        except RefractError:
+            return
+        if self.last_update_success or self._refreshing:
+            return  # a refresh got there first
+        # a refresh this check starts that fails again makes it wait longer: 2, 4, 8, 15 minutes
+        self._probe_failures += 1
+        self._probe_paused_until = time.monotonic() + min(60 * 2**self._probe_failures, 900)
+        LOGGER.debug("Refract answers again; refreshing now")
+        await self.async_request_refresh()
 
     async def _async_refresh_for_feed(self) -> None:
         if time.monotonic() - self._last_refresh < FEED_REFRESH_GAP_SECONDS:
@@ -308,6 +371,17 @@ class RefractCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             ir.async_delete_issue(self.hass, DOMAIN, issue_id)
 
     async def _async_update_data(self) -> dict[str, Any]:
+        self._refreshing = True
+        try:
+            data = await self._async_read_all()
+        finally:
+            self._refreshing = False
+        self._probe_allowed = False
+        self._probe_failures = 0
+        self._probe_paused_until = 0.0
+        return data
+
+    async def _async_read_all(self) -> dict[str, Any]:
         scopes: dict[str, bool] = {}
 
         async def guard(scope: str, func, default):
@@ -338,10 +412,19 @@ class RefractCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             stats = await guard(SCOPE_HISTORY, self.api.get_stats, {})
             history = await self._async_history(bool(scopes.get(SCOPE_HISTORY)))
         except RefractAuthError as err:
+            self._probe_allowed = False
             raise ConfigEntryAuthFailed("Refract API key rejected") from err
         except RefractRateLimitError as err:
+            # the minute check waits out Refract's Retry-After too, on every Home Assistant version
+            self._probe_allowed = True
+            self._probe_paused_until = max(
+                self._probe_paused_until, time.monotonic() + min(max(err.retry_after or 60, 60), 3600)
+            )
             raise _update_failed(err) from err
         except RefractError as err:
+            # only an outage is checked every minute; an error answer (a 500, a body it can't read) would
+            # just fail again, so that waits for the update interval as before
+            self._probe_allowed = isinstance(err, RefractConnectionError)
             raise UpdateFailed(str(err)) from err
         self._report_permissions(scopes)
 

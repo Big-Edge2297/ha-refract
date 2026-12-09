@@ -168,6 +168,11 @@
               ],
               genres: [{ name: "Drama", titles: 58 }, { name: "Science Fiction", titles: 41 }, { name: "Thriller", titles: 33 }, { name: "Comedy", titles: 24 }, { name: "Action", titles: 19 }],
             };
+            out.binge = { title: "The Bear", anime: false, count: 5, day: `${year}-${String(peak + 1).padStart(2, "0")}-14` };
+            out.games = {
+              minutes: partial ? 9840 : 14220, sessions: partial ? 118 : 171, games: partial ? 9 : 14,
+              top: [{ title: "Hades II", minutes: partial ? 3720 : 4380 }, { title: "Balatro", minutes: partial ? 2460 : 2940 }, { title: "Elden Ring", minutes: partial ? 1380 : 3120 }],
+            };
             if (partial) { out.partial = true; out.elapsed_days = elapsed; }
             return out;
           };
@@ -205,6 +210,13 @@
               genres: [{ name: "Drama", titles: 7 }, { name: "Science Fiction", titles: 5 }, { name: "Thriller", titles: 4 }, { name: "Comedy", titles: 3 }, { name: "Action", titles: 2 }],
               firsts: k === 0 ? [] : [{ code: "KR", name: "South Korea", title: "Parasite" }, { code: "FR", name: "France", title: "Lupin" }].slice(0, k % 3),
             };
+            if (days[peak] >= 2) month.binge = { title: "Westworld", anime: false, count: days[peak], day: month.busiest.day };
+            if (k % 2 === 0) {
+              month.games = {
+                minutes: 420 + k * 95, sessions: 6 + k, games: 2 + (k % 3),
+                top: [{ title: "Hades II", minutes: 240 + k * 50 }, { title: "Balatro", minutes: 120 + k * 30 }, { title: "Elden Ring", minutes: 60 + k * 15 }].slice(0, 2 + (k % 3 ? 1 : 0)),
+              };
+            }
             if (k === 0) { month.partial = true; month.elapsed_days = elapsed; }
             out.push(month);
           }

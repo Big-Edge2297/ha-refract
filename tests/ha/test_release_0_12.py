@@ -68,12 +68,12 @@ async def test_planned_game_releases_are_all_day_events_in_the_calendar(hass, ai
         start = dt_util.as_utc(datetime(2026, 11, 14, tzinfo=dt_util.DEFAULT_TIME_ZONE))
         events = await hass.services.async_call(
             "calendar", "get_events",
-            {"entity_id": "calendar.refract_codex_upcoming_episodes", "start_date_time": start, "end_date_time": start + timedelta(days=14)},
+            {"entity_id": "calendar.refract_codex_upcoming_releases", "start_date_time": start, "end_date_time": start + timedelta(days=14)},
             blocking=True, return_response=True,
         )
-    found = events["calendar.refract_codex_upcoming_episodes"]["events"]
+    found = events["calendar.refract_codex_upcoming_releases"]["events"]
     assert [(e["summary"], e["start"], e["description"]) for e in found] == [("Hades II", "2026-11-20", "Game release")]
-    state = hass.states.get("calendar.refract_codex_upcoming_episodes")
+    state = hass.states.get("calendar.refract_codex_upcoming_releases")
     assert state.attributes["message"] == "Hades II" and state.attributes["all_day"] is True
 
 
@@ -257,3 +257,18 @@ async def test_diagnostics_show_the_feed_and_the_play_sessions(hass, aioclient_m
     diag = await async_get_config_entry_diagnostics(hass, entry)
     assert diag["coordinator"]["changes_feed"]["active"] is True
     assert diag["coordinator"]["watch_history"]["game_sessions"] == 4
+
+
+async def test_the_calendar_is_called_upcoming_releases_and_an_existing_one_keeps_its_entity_id(hass, refract_api, entry) -> None:
+    from homeassistant.helpers import entity_registry as er
+
+    reg = er.async_get(hass)
+    entry.add_to_hass(hass)
+    old = reg.async_get_or_create(
+        "calendar", "refract", f"{entry.unique_id or entry.entry_id}_calendar", config_entry=entry, suggested_object_id="refract_codex_upcoming_episodes"
+    )
+    await setup_entry(hass, entry)
+    state = hass.states.get(old.entity_id)
+    assert old.entity_id == "calendar.refract_codex_upcoming_episodes"
+    assert state is not None and state.attributes["friendly_name"].endswith("Upcoming releases")
+    assert hass.states.get("calendar.refract_codex_upcoming_releases") is None

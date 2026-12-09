@@ -496,11 +496,15 @@ export class RefractStatsCard extends LitElement {
     const line = pts.map(([x, y]) => `${x},${y}`).join(" ");
     const last = pts[pts.length - 1];
     const label = tn(this.hass, "avg.spark", weekly.length, { n: weekly.length });
-    return html`<svg class="spark" viewBox="0 0 ${w} ${h}" role="img" aria-label=${label}>
-      <title>${label}</title>
-      <polyline points=${line} fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-      <circle cx=${last[0]} cy=${last[1]} r="3" fill="currentColor" />
-    </svg>`;
+    // The line stretches to the panel's width (preserveAspectRatio none) and keeps its thickness; the end
+    // point is a small round element placed over it, so it stays round however wide the line gets.
+    return html`<div class="spark-wrap">
+      <svg class="spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label=${label}>
+        <title>${label}</title>
+        <polyline points=${line} fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
+      </svg>
+      <span class="spark-end" style=${styleMap({ left: `${(last[0] / w) * 100}%`, top: `${(last[1] / h) * 100}%` })}></span>
+    </div>`;
   }
 
   private _last7(m: Model): TemplateResult | typeof nothing {
@@ -1165,7 +1169,7 @@ export class RefractStatsCard extends LitElement {
       ${games.top.length
         ? html`<div class="wrap-top">
             ${games.top.map(
-              (g) => html`<div class="wrap-top-row">
+              (g) => html`<div class="wrap-top-row slim">
                 <span class="wrap-noposter"><ha-icon icon="mdi:gamepad-variant"></ha-icon></span>
                 <span class="pick-text">
                   <b class="pick-name">${g.title}</b>
@@ -1183,7 +1187,7 @@ export class RefractStatsCard extends LitElement {
     const lang = languageOf(this.hass);
     return html`<div class="wrap-section">${t(this.hass, "wrap.binge")}</div>
       <div class="wrap-top">
-        <div class="wrap-top-row">
+        <div class="wrap-top-row slim">
           <span class="wrap-noposter"><ha-icon icon="mdi:fire"></ha-icon></span>
           <span class="pick-text">
             <b class="pick-name">${binge.title}</b>

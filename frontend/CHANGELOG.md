@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.13.0
+
+- **Fixed:** on phones, the Streak dots spread across the panel and the Average per week line stretches to its width
+- **Fixed:** a second copy of the card on the page no longer logs an "already been used" error
+- **Changed:** game and longest-binge rows in the wrap are as tall as their text
+
 ## 0.12.0
 
 - **Added:** a *Games* part on the overview page of the monthly and yearly wrap (hours played, games played, the three most played), when the integration reports play sessions

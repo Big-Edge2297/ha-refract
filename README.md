@@ -120,7 +120,7 @@ Each show is looked up once for its poster, and the episode counts and runtimes 
 | `sensor.*_library_total`, `in_progress`, `watchlist`, `up_to_date`, `completed`, `movies`, `tv_shows`, `anime` | library |
 | `sensor.*_last_watched` (timestamp, with title, season and episode) | library |
 | `sensor.*_airing_this_week` (episodes airing in the next 7 days) | library |
-| `calendar.*_upcoming_episodes` | library |
+| `calendar.*_upcoming_releases` (`*_upcoming_episodes` on installs from before 0.13.0) | library |
 | `todo.*_watchlist` (items can be removed) | library |
 | `sensor.*_shows_waiting`, `sensor.*_next_up` (with `poster_url` when a TMDB key is set) | history |
 | `sensor.*_monthly_wrap` (items in the newest finished month; one summary per month in the `months` attribute: the running month first, then up to 12 finished ones; one per calendar year in the `years` attribute: the running year first, then up to two earlier ones) | history |

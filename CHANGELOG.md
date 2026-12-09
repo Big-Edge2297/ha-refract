@@ -2,6 +2,20 @@
 
 All notable changes to the Refract integration and its dashboard card.
 
+## 0.13.0
+
+### Fixed
+- **A single slow answer from Refract no longer empties the card.** A read that times out or loses its connection is tried once more after 2 seconds before the update counts as failed. Writes (marking watched, changing a status) are never repeated
+- **The card comes back within a minute after an outage.** After a failed update, the integration checks every minute whether Refract answers again and refreshes as soon as it does, instead of waiting for the update interval (or a reload). This check runs only after an outage (no answer, or a rate limit, whose Retry-After it waits out); an error answer from Refract still waits for the update interval, and a check whose refresh fails again waits longer each time, up to 15 minutes. A rejected API key is left to re-authentication
+- **Streak and Average per week on phones.** When the two stack, the week's dots now spread across the panel and the trend line stretches to its width
+- **No "already been used" error in the logs** when another copy of the card (the old standalone download) is loaded too. The second copy now steps aside quietly
+
+### Changed
+- **The calendar is now called *Upcoming releases*,** since it also has game releases. Existing installs keep their entity id (`calendar.*_upcoming_episodes`) and only show the new name; new installs get `calendar.*_upcoming_releases`
+- **Marking something watched re-reads the watch history at most every 10 minutes** (finding 18 of the audit). The change shows in most entities right away; the history-based ones (last 7 days, streaks, the wraps) follow within 10 minutes, with or without the changes feed. A binge no longer re-reads the many-page history for every episode, and a watch written while the history is being read is no longer missed
+- **Games and the longest binge in the wrap take less room:** their rows are as tall as their text
+- The docs pictures show the card as it is now, with games and the longest binge in the wraps
+
 ## 0.12.0
 
 ### Added

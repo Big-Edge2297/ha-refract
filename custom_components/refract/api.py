@@ -16,9 +16,11 @@ from .const import (
     ERROR_BODY_BYTES,
     ETAG_CACHE_SIZE,
     HISTORY_MAX_PAGES,
+    LOGGER,
     MAX_PAGES,
     MAX_RESPONSE_BYTES,
     REQUEST_TIMEOUT,
+    RETRY_DELAY_SECONDS,
     USER_AGENT,
 )
 from .safe import clean_text, valid_imdb_id, valid_numeric_id, valid_refract_id
@@ -186,29 +188,42 @@ class RefractApiClient:
                 self._etag_cache.move_to_end(cache_key)
                 hdrs["If-None-Match"] = cached[0]
 
-        try:
-            async with asyncio.timeout(REQUEST_TIMEOUT):
-                async with self._session.request(
-                    method, f"{API_BASE}{path}", params=params, json=json, headers=hdrs
-                ) as resp:
-                    if resp.status == 304 and cached:
-                        return cached[1]
-                    if resp.status == 204:
-                        return None
-                    if resp.status < 400:
-                        data = await _read_json(resp, MAX_RESPONSE_BYTES)
-                        etag = resp.headers.get("ETag")
-                        if cache_key and etag:
-                            self._etag_cache[cache_key] = (etag, data)
-                            self._etag_cache.move_to_end(cache_key)
-                            while len(self._etag_cache) > ETAG_CACHE_SIZE:
-                                self._etag_cache.popitem(last=False)
-                        return data
-                    await self._raise_for_error(resp)
-        except (aiohttp.ClientError, TimeoutError, ValueError) as err:
+        # A read that times out or loses its connection is tried once more after a short wait: one slow
+        # answer should not fail a whole refresh. Writes are never repeated (they may have gone through).
+        attempts = 2 if method == "GET" else 1
+        for attempt in range(1, attempts + 1):
+            try:
+                async with asyncio.timeout(REQUEST_TIMEOUT):
+                    async with self._session.request(
+                        method, f"{API_BASE}{path}", params=params, json=json, headers=hdrs
+                    ) as resp:
+                        if resp.status == 304 and cached:
+                            return cached[1]
+                        if resp.status == 204:
+                            return None
+                        if resp.status < 400:
+                            data = await _read_json(resp, MAX_RESPONSE_BYTES)
+                            etag = resp.headers.get("ETag")
+                            if cache_key and etag:
+                                self._etag_cache[cache_key] = (etag, data)
+                                self._etag_cache.move_to_end(cache_key)
+                                while len(self._etag_cache) > ETAG_CACHE_SIZE:
+                                    self._etag_cache.popitem(last=False)
+                            return data
+                        await self._raise_for_error(resp)
+            except (aiohttp.ClientConnectionError, aiohttp.ClientPayloadError, TimeoutError) as err:
+                failure, transient = type(err).__name__, True
+            except (aiohttp.ClientError, ValueError) as err:
+                failure, transient = type(err).__name__, False
+            if transient and attempt < attempts:
+                # outside the except block, so the wait carries no trace of the aiohttp error
+                LOGGER.debug("Refract did not answer (%s), trying once more", failure)
+                await asyncio.sleep(RETRY_DELAY_SECONDS)
+                continue
             # Only the kind of error, and no chained cause: aiohttp's own text can carry the whole
             # request URL, and a logged traceback would print it
-            raise RefractConnectionError(f"Cannot reach Refract ({type(err).__name__})") from None
+            raise RefractConnectionError(f"Cannot reach Refract ({failure})") from None
+        raise AssertionError("unreachable")  # pragma: no cover
 
     @staticmethod
     async def _raise_for_error(resp: aiohttp.ClientResponse) -> None:
