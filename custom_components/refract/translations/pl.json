@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Połącz Refract",
-        "description": "W aplikacji Refract otwórz „Integrations > Access and connected apps”, utwórz osobisty klucz i wklej go tutaj. Włącz uprawnienia, z których ma korzystać Home Assistant.",
+        "description": "W aplikacji Refract otwórz „Settings > Connections > Personal keys”, utwórz osobisty klucz i wklej go tutaj. Włącz uprawnienia, z których ma korzystać Home Assistant.",
         "data": {
           "api_key": "Klucz API"
         }
@@ -251,7 +251,7 @@
     },
     "missing_permissions": {
       "title": "Twój klucz Refract niczego nie może odczytać",
-      "description": "Refract odrzucił ten klucz zarówno dla biblioteki, jak i historii oglądania, więc nie ma nic do pokazania. W aplikacji Refract otwórz „Integrations > Access and connected apps” i włącz dla tego klucza uprawnienia do biblioteki i historii (albo utwórz nowy klucz). Ten komunikat zniknie, gdy klucz będzie mógł je odczytać."
+      "description": "Refract odrzucił ten klucz zarówno dla biblioteki, jak i historii oglądania, więc nie ma nic do pokazania. W aplikacji Refract otwórz „Settings > Connections > Personal keys” i włącz dla tego klucza uprawnienia do biblioteki i historii (albo utwórz nowy klucz). Ten komunikat zniknie, gdy klucz będzie mógł je odczytać."
     }
   }
 }

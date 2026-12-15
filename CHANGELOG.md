@@ -2,6 +2,14 @@
 
 All notable changes to the Refract integration and its dashboard card.
 
+## 0.13.1
+
+### Fixed
+- **Refract ids are checked by Refract's own rule:** letters, digits, `_` and `-`, up to 64 characters. An id starting with `_` or `-` was refused before
+
+### Changed
+- **Where to create the API key** now matches Refract's current menus (*Settings > Connections > Personal keys*, on the web or in the app), in the README, the setup screen and the repair message, in all eight languages
+
 ## 0.13.0
 
 ### Fixed

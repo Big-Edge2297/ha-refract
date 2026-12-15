@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.13.1
+
+- No card changes; version kept in step with the integration
+
 ## 0.13.0
 
 - **Fixed:** on phones, the Streak dots spread across the panel and the Average per week line stretches to its width

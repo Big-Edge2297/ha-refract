@@ -19,12 +19,14 @@ safe = load("safe")
 a = load("analytics")
 
 
-@pytest.mark.parametrize("value", ["r-96677", "abc123", "A", "a_b-c", "x" * 64])
+@pytest.mark.parametrize(
+    "value", ["r-96677", "abc123", "A", "a_b-c", "x" * 64, "-x", "_x", "-", "80364472-08c1-49ca-a7f6-baf22234283d"]
+)
 def test_plain_refract_ids_are_accepted(value):
     assert safe.valid_refract_id(value)
 
 
-@pytest.mark.parametrize("value", ["", "../x", "a/b", "a?b", "a#b", "a b", "a\n", "-x", "_x", "x" * 65, "é", None, 5, ["a"], "%2e%2e", "a.b"])
+@pytest.mark.parametrize("value", ["", "../x", "a/b", "a?b", "a#b", "a b", "a\n", "x" * 65, "é", None, 5, ["a"], "%2e%2e", "a.b"])
 def test_anything_that_could_change_a_path_is_refused(value):
     assert not safe.valid_refract_id(value)
 
@@ -106,3 +108,8 @@ def test_stored_details_must_have_the_shape_that_is_written():
     assert a.valid_details({"day": "2026-11-14"}) and a.valid_details({"day": "2026-11-14", "episodes": 36, "runtime": 45.5})
     for bad in (None, [], {"day": 5}, {"day": "2026-11-14", "episodes": "many"}, {"day": "2026-11-14", "runtime": True}):
         assert not a.valid_details(bad), bad
+
+
+def test_the_id_rule_is_the_same_in_both_places():
+    """analytics keeps its own copy (it is tested without the package): it must not drift."""
+    assert a._REFRACT_ID_RE.pattern == safe.REFRACT_ID_RE.pattern

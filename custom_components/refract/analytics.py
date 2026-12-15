@@ -934,7 +934,7 @@ def iter_watch_records(episodes: Any, movies: Any) -> list[dict[str, Any]]:
 
 
 # A Refract id, as safe.REFRACT_ID_RE (this module stays free of package imports: it is tested alone)
-_REFRACT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}\Z")
+_REFRACT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}\Z")
 
 # The longest single session that is believed; anything longer is a logging mistake
 _MAX_SESSION_MINUTES = 24 * 60

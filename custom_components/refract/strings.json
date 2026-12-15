@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Connect Refract",
-        "description": "In the Refract app open Integrations > Access and connected apps, create a personal key and paste it here. Enable the permissions you want Home Assistant to use.",
+        "description": "In the Refract app open Settings > Connections > Personal keys, create a personal key and paste it here. Enable the permissions you want Home Assistant to use.",
         "data": {
           "api_key": "API key"
         }
@@ -251,7 +251,7 @@
     },
     "missing_permissions": {
       "title": "Your Refract key can't read anything",
-      "description": "Refract refused this key for both the library and the watch history, so there is nothing to show. In the Refract app, open Integrations > Access and connected apps and enable the library and history permissions for this key (or create a new key). This message goes away when the key can read them."
+      "description": "Refract refused this key for both the library and the watch history, so there is nothing to show. In the Refract app, open Settings > Connections > Personal keys and enable the library and history permissions for this key (or create a new key). This message goes away when the key can read them."
     }
   }
 }

@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Collega Refract",
-        "description": "Nell'app Refract apri «Integrations > Access and connected apps», crea una chiave personale e incollala qui. Abilita i permessi che Home Assistant deve usare.",
+        "description": "Nell'app Refract apri «Settings > Connections > Personal keys», crea una chiave personale e incollala qui. Abilita i permessi che Home Assistant deve usare.",
         "data": {
           "api_key": "Chiave API"
         }
@@ -251,7 +251,7 @@
     },
     "missing_permissions": {
       "title": "La tua chiave Refract non può leggere nulla",
-      "description": "Refract ha rifiutato questa chiave sia per la libreria sia per la cronologia di visione, quindi non c'è nulla da mostrare. Nell'app Refract apri «Integrations > Access and connected apps» e attiva per questa chiave i permessi di libreria e cronologia (oppure crea una nuova chiave). Questo avviso scompare quando la chiave può leggerli."
+      "description": "Refract ha rifiutato questa chiave sia per la libreria sia per la cronologia di visione, quindi non c'è nulla da mostrare. Nell'app Refract apri «Settings > Connections > Personal keys» e attiva per questa chiave i permessi di libreria e cronologia (oppure crea una nuova chiave). Questo avviso scompare quando la chiave può leggerli."
     }
   }
 }

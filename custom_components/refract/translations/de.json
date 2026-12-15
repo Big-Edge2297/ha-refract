@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Refract verbinden",
-        "description": "Öffne in der Refract-App „Integrations > Access and connected apps“, erstelle einen persönlichen Schlüssel und füge ihn hier ein. Aktiviere die Berechtigungen, die Home Assistant nutzen soll.",
+        "description": "Öffne in der Refract-App „Settings > Connections > Personal keys“, erstelle einen persönlichen Schlüssel und füge ihn hier ein. Aktiviere die Berechtigungen, die Home Assistant nutzen soll.",
         "data": {
           "api_key": "API-Schlüssel"
         }
@@ -251,7 +251,7 @@
     },
     "missing_permissions": {
       "title": "Dein Refract-Schlüssel kann nichts lesen",
-      "description": "Refract hat diesen Schlüssel sowohl für die Bibliothek als auch für den Wiedergabeverlauf abgelehnt, deshalb gibt es nichts anzuzeigen. Öffne in der Refract-App „Integrations > Access and connected apps“ und aktiviere für diesen Schlüssel die Berechtigungen für Bibliothek und Verlauf (oder erstelle einen neuen Schlüssel). Diese Meldung verschwindet, sobald der Schlüssel sie lesen kann."
+      "description": "Refract hat diesen Schlüssel sowohl für die Bibliothek als auch für den Wiedergabeverlauf abgelehnt, deshalb gibt es nichts anzuzeigen. Öffne in der Refract-App „Settings > Connections > Personal keys“ und aktiviere für diesen Schlüssel die Berechtigungen für Bibliothek und Verlauf (oder erstelle einen neuen Schlüssel). Diese Meldung verschwindet, sobald der Schlüssel sie lesen kann."
     }
   }
 }

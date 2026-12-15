@@ -11,7 +11,9 @@ from urllib.parse import urlsplit
 
 
 # A Refract id: letters, digits, "_" and "-" (no dots, slashes or anything a URL path could treat specially).
-REFRACT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}\Z")
+# Refract's own rule for ids.refract (its OpenAPI pattern ^[A-Za-z0-9_-]+$, at most 64 characters).
+# No dots or slashes, so an id can never walk out of its place in a URL path.
+REFRACT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}\Z")
 IMDB_ID_RE = re.compile(r"^tt\d{1,10}\Z")
 # A library status such as in_progress or on_hold; new statuses Refract adds later still pass.
 STATUS_RE = re.compile(r"^[a-z][a-z_]{1,31}\Z")

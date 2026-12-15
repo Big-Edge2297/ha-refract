@@ -61,7 +61,7 @@ The TMDB caches stay in `config/.storage/` (`refract_posters`, `refract_tmdb_det
 
 ## Create your API key
 
-In the Refract app: **Integrations > Access and connected apps > Create a key**. The key starts with `rfk_` and is shown **once**.
+In Refract, on the web or in the app: **Settings > Connections > Personal keys** (under *Apps & API*), and create a key. The key starts with `rfk_` and is shown **once**.
 
 Pick the permissions for what you want Home Assistant to do. The integration only creates the entities and actions your key allows.
 

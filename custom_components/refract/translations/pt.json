@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Conectar o Refract",
-        "description": "No aplicativo Refract, abra «Integrations > Access and connected apps», crie uma chave pessoal e cole-a aqui. Ative as permissões que o Home Assistant deve usar.",
+        "description": "No aplicativo Refract, abra «Settings > Connections > Personal keys», crie uma chave pessoal e cole-a aqui. Ative as permissões que o Home Assistant deve usar.",
         "data": {
           "api_key": "Chave de API"
         }
@@ -251,7 +251,7 @@
     },
     "missing_permissions": {
       "title": "Sua chave do Refract não consegue ler nada",
-      "description": "O Refract recusou esta chave tanto para a biblioteca quanto para o histórico de visualização, então não há nada para mostrar. No aplicativo Refract, abra «Integrations > Access and connected apps» e ative para esta chave as permissões de biblioteca e histórico (ou crie uma chave nova). Este aviso desaparece quando a chave conseguir lê-los."
+      "description": "O Refract recusou esta chave tanto para a biblioteca quanto para o histórico de visualização, então não há nada para mostrar. No aplicativo Refract, abra «Settings > Connections > Personal keys» e ative para esta chave as permissões de biblioteca e histórico (ou crie uma chave nova). Este aviso desaparece quando a chave conseguir lê-los."
     }
   }
 }
