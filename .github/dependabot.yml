@@ -15,6 +15,10 @@ updates:
     schedule:
       interval: weekly
       day: monday
+    groups:
+      codeql:
+        patterns:
+          - "github/codeql-action*"
   # The versions the tests were last run with (tests/ha/requirements.txt)
   - package-ecosystem: pip
     directory: /tests/ha
