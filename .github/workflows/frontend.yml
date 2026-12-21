@@ -39,4 +39,8 @@ jobs:
       - run: npm run build
       - name: Built card in www/ is up to date
         working-directory: .
-        run: git diff --exit-code custom_components/refract/www/
+        # also fails on a built file that was never committed (the editor, the flag font), which
+        # `git diff` alone would miss
+        run: |
+          git status --porcelain custom_components/refract/www/
+          test -z "$(git status --porcelain custom_components/refract/www/)"
