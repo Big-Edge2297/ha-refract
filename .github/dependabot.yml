@@ -25,3 +25,6 @@ updates:
     schedule:
       interval: weekly
       day: monday
+    ignore:
+      # follows the version Home Assistant itself pins, not the newest
+      - dependency-name: habluetooth
