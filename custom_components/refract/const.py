@@ -9,6 +9,10 @@ API_BASE = "https://getrefract.app/v1"
 USER_AGENT = "ha-refract/0.1.0 (+https://github.com/Big-Edge2297/ha-refract)"
 REQUEST_TIMEOUT = 30
 RETRY_DELAY_SECONDS = 2  # before the one retry of a read that timed out or lost its connection
+# List pages (library, up-next, the history) all share this budget: at most 80 in any 60 seconds, which
+# leaves room inside Refract's 120 requests a minute for everything else
+PAGE_BUDGET = 80
+PAGE_WINDOW_SECONDS = 60
 # Pages of 200 (library, 50 for up-next): 40 pages is 8,000 titles, far past a real account. The watch
 # history has a row for every play, so it gets more room.
 MAX_PAGES = 40

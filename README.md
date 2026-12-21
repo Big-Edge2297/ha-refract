@@ -8,7 +8,7 @@
 
 <p align="center"><img src="docs/banner.png" alt="Refract for Home Assistant" width="100%"></p>
 
-Unofficial [Home Assistant](https://www.home-assistant.io/) integration for [Refract](https://getrefract.app/), the cross-media tracker for movies, TV and anime. It uses Refract's official [personal API keys](https://getrefract.app/developers) and [TMDB's API key](https://www.themoviedb.org/settings/api) for posters and your most watched actors, directors, genres and more.
+Unofficial [Home Assistant](https://www.home-assistant.io/) integration for [Refract](https://getrefract.app/), the cross-media tracker for movies, TV, anime and games. It uses Refract's official [personal API keys](https://getrefract.app/developers) and [TMDB's API key](https://www.themoviedb.org/settings/api) for posters and your most watched actors, directors, genres and more.
 
 ![Refract Stats Card](docs/dashboard-card.png)
 
@@ -77,14 +77,18 @@ Rating titles and editing lists aren't available yet because Refract's API doesn
 
 Keys can be revoked from the same screen. If a key is revoked, Home Assistant asks you to re-authenticate.
 
+**Changed a key's permissions later?** The new entities appear by themselves about an hour later (with the next update), or right away when you reload the integration (**Settings > Devices & services > Refract > ⋮ > Reload**). **To use another key**, choose **⋮ > Reconfigure** there and paste it: it must belong to the same Refract account.
+
 ## Dashboard card
 
 The card ships with the integration, with nothing extra to install. After installing or updating, restart Home Assistant, hard-refresh your browser, edit a dashboard, choose **Add card** and search for **Refract stats**.
 
 ```yaml
 type: custom:refract-stats-card
-entity: sensor.refract_<username>_next_up
+entity: sensor.refract_<name>_next_up
 ```
+
+`<name>` is your Refract display name (or your username when there is none), as in all entity ids below; check **Settings > Entities** for yours.
 
 The card has three layouts: `full` (everything), `compact` (total watch time, still to finish and next up) and `custom`, where every section has its own switch (`show_average`, `show_last_7_days`, `show_catchup`, `show_airing` and more) and you set the order. See **[docs/dashboard-card.md](docs/dashboard-card.md)** for all options, the **Mark watched** button and troubleshooting.
 
@@ -96,8 +100,8 @@ Every section is also available as a card of its own (Next up, Monthly wrap, Mos
 
 | Option | Default | What it does |
 |---|---|---|
-| Update interval | 15 min | How often everything is read again. Changes made in Refract show up sooner: the integration checks Refract's changes feed every minute and refreshes when something changed |
-| Fetch watch history | on | Needed for *Last 7 days* and *Average per week*. The history is refreshed at most hourly. For large libraries it is many requests (200 per page); turn it off to skip them |
+| Update interval | 15 min | How often everything is read again in full. Changes made in Refract show up sooner: the integration checks Refract's changes feed every minute and refreshes when something changed |
+| Fetch watch history | on | Needed for *Last 7 days*, *Average per week*, *Monthly wrap* and *Last 12 months*. The history is read again every hour, and within 10 minutes after something is marked watched. For large libraries it is many requests (200 per page); turn it off to skip them |
 | TMDB API key | empty | Optional. Adds posters and *Most watched*. See below. The saved key is not shown again: leave the field empty to keep it, or tick *Remove the saved TMDB key* |
 
 ### Posters (optional)
@@ -123,7 +127,7 @@ Each show is looked up once for its poster, and the episode counts and runtimes 
 | `calendar.*_upcoming_releases` (`*_upcoming_episodes` on installs from before 0.13.0) | library |
 | `todo.*_watchlist` (items can be removed) | library |
 | `sensor.*_shows_waiting`, `sensor.*_next_up` (with `poster_url` when a TMDB key is set) | history |
-| `sensor.*_monthly_wrap` (items in the newest finished month; one summary per month in the `months` attribute: the running month first, then up to 12 finished ones; one per calendar year in the `years` attribute: the running year first, then up to two earlier ones) | history |
+| `sensor.*_monthly_wrap` (items watched last month, 0 when nothing was, with that month in the `month` attribute; one summary per month in the `months` attribute: the running month first, then up to 12 finished ones; one per calendar year in the `years` attribute: the running year first, then up to two earlier ones) | history + fetch watch history |
 | `sensor.*_top_picks` (titles analysed; the top 3 actors, directors, writers, decades, genres and countries with hours and titles in the attributes; needs the TMDB key) | library |
 | `sensor.*_still_to_finish` (estimated time left for movies and shows not finished yet, with counts, episodes and started / not started per kind; needs the TMDB key for shows you haven't started) | library |
 | `sensor.*_catch_up` (aired episodes waiting across all shows, per-show counts and next episode, estimated minutes) | history |
@@ -174,7 +178,7 @@ The integration only talks to `getrefract.app` and, if you add a TMDB key, `api.
 
 ## Languages
 
-The setup screens, options and service descriptions of the integration, and everything the dashboard card shows, are translated into **German, French, Spanish, Italian, Dutch, Portuguese (Brazilian) and Polish**. Home Assistant picks the language from your profile, and anything that isn't translated shows in English. Dates, weekdays, numbers and country names follow your language too.
+The setup screens, options and service descriptions of the integration, and everything the dashboard card shows, are translated into **German, French, Spanish, Italian, Dutch, Portuguese (Brazilian, also used for Portugal) and Polish**. Home Assistant picks the language from your profile, and anything that isn't translated shows in English. Dates, weekdays, numbers and country names follow your language too.
 
 Not translated: the card editor (the settings you click in the card configuration) and the names of the entities, which stay English because the card finds its sensors by those names. The translations were written without native review, so corrections are very welcome. See [Translations](docs/translations.md) for how to fix a text or add a language.
 
@@ -182,7 +186,7 @@ Not translated: the card editor (the settings you click in the card configuratio
 
 - **Estimates:** Refract's history has dates but no runtimes, so *Average per week* and the catch-up time are estimated from your average runtime per item. They are marked as estimates.
 - **Last 7 days** only counts watches that have a date recorded in Refract.
-- **Large libraries:** library counts need the whole library (pages of 200), and the history is fetched hourly. A longer update interval, or turning off *Fetch watch history*, reduces requests. The changes feed adds one small request a minute per account; a refresh it starts comes at most every 2 minutes, and re-reads the history at most every 10. Refract allows 120 requests a minute.
+- **Large libraries:** library counts need the whole library (pages of 200), and the history is read hourly. All list pages of a refresh share a budget of 80 a minute, so a big library with a long history takes a little longer but stays inside Refract's limit of 120 requests a minute. A longer update interval, or turning off *Fetch watch history*, reduces requests. The changes feed adds one small request a minute per account; a refresh it starts comes at most every 2 minutes, re-reads the history at most every 10, and changes the integration doesn't use (ratings) start none. After a failed history read, the next try waits 10 minutes, then longer.
 - The response layouts of the history and calendar endpoints are parsed defensively. If a section looks wrong, please [open an issue](https://github.com/Big-Edge2297/ha-refract/issues) with a redacted sample response (remove your key and personal data).
 - Ratings and list editing aren't available through Refract's API yet.
 
@@ -192,7 +196,8 @@ Not translated: the card editor (the settings you click in the card configuratio
 |---|---|
 | The card isn't in the card picker | Restart Home Assistant, then hard-refresh the browser |
 | No *Last 7 days* / *Average per week* | Your key needs the "See what you watched and when" permission, and *Fetch watch history* must be on |
-| No *Monthly wrap* or *Year heatmap* section | Turn on *Fetch watch history* in the options. The wrap appears as soon as something is watched in the running month |
+| No *Monthly wrap* or *Last 12 months* section | Your key needs the "See what you watched and when" permission, and *Fetch watch history* must be on. The wrap appears as soon as something is watched in the running month |
+| Entities missing after changing the key's permissions | They appear about an hour later, or reload the integration (**Settings > Devices & services > Refract > ⋮ > Reload**) |
 | The card says *Refract can't be reached* | Every Refract sensor is unavailable: the integration can't reach Refract, or its key was revoked (Home Assistant then asks you to re-authenticate). The card comes back by itself. *Check the integration* (administrators) opens the integration page |
 | No *Most watched* section | Add a TMDB key in the options. It shows *Still building* while the details are collected, which takes a few updates |
 | No posters | Add a TMDB key in the options, wait for the next update, and check `show_posters` isn't `false` |
@@ -220,7 +225,7 @@ Copy or symlink `custom_components/refract` into your Home Assistant `config/cus
 ```bash
 pip install pytest && python -m pytest -q tests --ignore=tests/ha   # history, backlog, calendar logic, translations
 cd frontend && npm ci && npm test && npm run build                  # the dashboard card
-pip install -r tests/ha/requirements.txt && python -m pytest -p pytest_homeassistant_custom_component -q tests/ha   # the integration inside Home Assistant
+pip install -r tests/ha/requirements.txt && python -m pytest -p pytest_homeassistant_custom_component -q tests/ha   # the integration inside Home Assistant (Python 3.14)
 ```
 
 The card's source is in `frontend/`; the built file is committed in `custom_components/refract/www/` and CI fails if it doesn't match. See [docs/dashboard-card.md](docs/dashboard-card.md#development).

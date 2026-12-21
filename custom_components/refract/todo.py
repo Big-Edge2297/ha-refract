@@ -13,7 +13,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .api import RefractError, RefractScopeError
-from .const import SCOPE_LIBRARY
+from .const import DOMAIN, SCOPE_LIBRARY
 from .coordinator import RefractConfigEntry, RefractCoordinator
 from .entity import RefractEntity
 from .safe import clean_text, valid_refract_id
@@ -67,14 +67,20 @@ class RefractWatchlist(RefractEntity, TodoListEntity):
         # only titles of this watchlist can be removed
         own = {item.uid for item in self.todo_items}
         if unknown := [uid for uid in uids if uid not in own]:
-            raise HomeAssistantError(f"{len(unknown)} of the items are not on this watchlist")
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="not_on_watchlist",
+                translation_placeholders={"count": str(len(unknown))},
+            )
         try:
             for uid in uids:
                 await self.coordinator.api.remove_from_watchlist(uid)
         except RefractScopeError as err:
-            raise HomeAssistantError(
-                "Your Refract key needs the 'Add, remove and move titles in your library' permission."
-            ) from err
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="watchlist_permission") from err
         except RefractError as err:
-            raise HomeAssistantError(f"Refract: {err}") from err
-        await self.coordinator.async_request_refresh()
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="refract_error", translation_placeholders={"error": str(err)}
+            ) from err
+        finally:
+            # also after a failure part of the way: the items already removed disappear from the list
+            await self.coordinator.async_request_refresh()

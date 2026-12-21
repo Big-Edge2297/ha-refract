@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Connecter Refract",
-        "description": "Dans l'application Refract, ouvrez « Settings > Connections > Personal keys », créez une clé personnelle et collez-la ici. Activez les autorisations que Home Assistant doit utiliser.",
+        "description": "Dans Refract (sur le web, getrefract.app, ou dans l'application), ouvrez « Settings > Connections > Personal keys », créez une clé personnelle et collez-la ici. Activez les autorisations que Home Assistant doit utiliser.",
         "data": {
           "api_key": "Clé API"
         }
@@ -11,6 +11,13 @@
       "reauth_confirm": {
         "title": "Réauthentifier Refract",
         "description": "Votre clé a été rejetée ou révoquée. Collez-en une nouvelle pour le même compte.",
+        "data": {
+          "api_key": "Clé API"
+        }
+      },
+      "reconfigure": {
+        "title": "Changer la clé d'API Refract",
+        "description": "Collez une nouvelle clé pour le même compte Refract. Créez-la dans Refract, sous « Settings > Connections > Personal keys ».",
         "data": {
           "api_key": "Clé API"
         }
@@ -27,7 +34,8 @@
     "abort": {
       "already_configured": "Ce compte Refract est déjà configuré.",
       "reauth_successful": "Réauthentification réussie.",
-      "wrong_account": "Cette clé appartient à un autre compte Refract."
+      "wrong_account": "Cette clé appartient à un autre compte Refract.",
+      "reconfigure_successful": "La nouvelle clé est enregistrée."
     }
   },
   "options": {
@@ -42,8 +50,8 @@
           "remove_tmdb_key": "Supprimer la clé TMDB enregistrée"
         },
         "data_description": {
-          "scan_interval": "Fréquence de vérification des changements dans Refract.",
-          "fetch_history": "Nécessaire pour « 7 derniers jours », « Moyenne par semaine » et « Bilan du mois ». L'historique est actualisé toutes les heures et peut représenter beaucoup de requêtes pour les grandes bibliothèques.",
+          "scan_interval": "Fréquence à laquelle tout est relu entièrement. Les changements faits dans Refract sont de toute façon pris en compte en une ou deux minutes.",
+          "fetch_history": "Nécessaire pour « 7 derniers jours », « Moyenne par semaine », « Bilan du mois » et « 12 derniers mois ». L'historique est relu chaque heure, et dans les 10 minutes après qu'un élément a été marqué comme vu. Pour les grandes bibliothèques, cela peut faire beaucoup de requêtes.",
           "tmdb_api_key": "Une clé API TMDB v3 ou un jeton d'accès en lecture v4. La clé enregistrée n'est pas affichée ici : laissez le champ vide pour la conserver.",
           "remove_tmdb_key": "Désactive les affiches et les sections qui ont besoin de TMDB."
         }
@@ -232,7 +240,7 @@
   },
   "issues": {
     "tmdb_key_rejected": {
-      "title": "TMDB a rejeté votre clé API",
+      "title": "TMDB a refusé la clé d'API ({account})",
       "fix_flow": {
         "step": {
           "confirm": {
@@ -250,8 +258,37 @@
       }
     },
     "missing_permissions": {
-      "title": "Votre clé Refract ne peut rien lire",
-      "description": "Refract a refusé cette clé pour la bibliothèque comme pour l'historique de visionnage, il n'y a donc rien à afficher. Dans l'application Refract, ouvrez « Settings > Connections > Personal keys » et activez pour cette clé les autorisations de la bibliothèque et de l'historique (ou créez une nouvelle clé). Ce message disparaît quand la clé peut les lire."
+      "title": "Votre clé Refract ne peut rien lire ({account})",
+      "description": "Refract a refusé cette clé pour la bibliothèque comme pour l'historique de visionnage, il n'y a donc rien à afficher. Dans Refract (sur le web ou dans l'application), ouvrez « Settings > Connections > Personal keys » et activez les autorisations bibliothèque et historique pour cette clé. Les entités apparaissent alors d'elles-mêmes environ une heure plus tard (à la mise à jour suivante), ou tout de suite si vous rechargez l'intégration. Pour utiliser une nouvelle clé, choisissez « Reconfigurer » sur l'intégration."
+    }
+  },
+  "exceptions": {
+    "unknown_account": {
+      "message": "Aucun compte Refract chargé n'a ce config_entry_id."
+    },
+    "several_accounts": {
+      "message": "Plusieurs comptes Refract sont configurés : indiquez lequel avec config_entry_id."
+    },
+    "no_account": {
+      "message": "Aucun compte Refract n'est chargé."
+    },
+    "not_found": {
+      "message": "Refract ne connaît aucun titre avec l'identifiant {id_type} {value}."
+    },
+    "missing_id": {
+      "message": "Indiquez refract_id, tmdb_id, imdb_id ou tvdb_id."
+    },
+    "missing_permission": {
+      "message": "Votre clé d'API Refract n'a pas l'autorisation nécessaire pour cette action. Dans Refract, ouvrez « Settings > Connections > Personal keys » et activez l'autorisation d'écriture correspondante pour cette clé."
+    },
+    "refract_error": {
+      "message": "Refract : {error}"
+    },
+    "not_on_watchlist": {
+      "message": "{count} des éléments ne sont pas dans cette liste à voir."
+    },
+    "watchlist_permission": {
+      "message": "Votre clé d'API Refract a besoin de l'autorisation « Add, remove and move titles in your library ». Dans Refract, ouvrez « Settings > Connections > Personal keys » pour l'activer."
     }
   }
 }

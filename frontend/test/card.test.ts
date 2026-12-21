@@ -821,7 +821,7 @@ test("mark watched stays hidden when the action doesn't exist", async () => {
   assert.equal(el.shadowRoot!.querySelector(".action"), null);
 });
 
-test("mark watched asks for confirmation, then calls the action and refreshes", async () => {
+test("mark watched asks for confirmation, then calls the action, and nothing else", async () => {
   const calls: any[] = [];
   const hass = makeHass({
     services: { refract: { mark_episode_watched: {} } },
@@ -837,8 +837,8 @@ test("mark watched asks for confirmation, then calls the action and refreshes", 
   await new Promise((r) => setTimeout(r, 20));
   await el.updateComplete;
   assert.deepEqual(calls[0], ["refract", "mark_episode_watched", { season: 1, number: 7, tmdb_id: 63247 }]);
-  assert.equal(calls[1][0], "homeassistant");
-  assert.equal(calls[1][1], "update_entity");
+  // the action refreshes the integration itself: an extra update_entity would start a second full read
+  assert.equal(calls.length, 1, JSON.stringify(calls));
   assert.match(button()!.textContent!, /Marked/);
 });
 
@@ -1306,7 +1306,8 @@ test("the flag font is added to the page once, only for the flag characters", as
   const css = styles[0].textContent!;
   assert.match(css, /font-family:"Twemoji Country Flags"/);
   assert.match(css, /unicode-range:U\+1F1E6-1F1FF/);
-  assert.match(css, /src:url\(data:font\/woff2;base64,/);
+  // its own file next to the card (fetched only when a flag is drawn), with the version against old caches
+  assert.match(css, /src:url\([^)]*\/flags\.woff2\?v=test\) format\("woff2"\)/);
   document.getElementById("refract-flag-font")!.remove();
   await mount({ layout: "custom", top_picks_items: ["actor"] });
   assert.equal(document.getElementById("refract-flag-font"), null, "not loaded when there is no country tile");

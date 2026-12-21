@@ -8,6 +8,7 @@ parsed defensively: unknown layouts yield nothing rather than raising.
 from __future__ import annotations
 
 import re
+import sys
 from collections import Counter
 from collections.abc import Iterable, Iterator
 from datetime import date, timedelta
@@ -556,7 +557,7 @@ def build_finish(
             started = (
                 item.get("status") == "in_progress"
                 or waiting is not None
-                or bool((item.get("progress") or {}).get("last_watched_at"))
+                or (isinstance(item.get("progress"), dict) and bool(item["progress"].get("last_watched_at")))
             )
             group["started" if started else "not_started"] += 1
             info = details.get(f"tv:{_tmdb_id_of(item)}", {})
@@ -915,13 +916,15 @@ def iter_watch_records(episodes: Any, movies: Any) -> list[dict[str, Any]]:
                 rewatch = isinstance(count, (int, float)) and not isinstance(count, bool) and count > 0
                 runtime = payload.get("runtime_minutes")
                 minutes = float(runtime) if isinstance(runtime, (int, float)) and not isinstance(runtime, bool) and runtime > 0 else None
+            # The same day, title and key repeat across thousands of watches: one shared string each
+            # (sys.intern) instead of a copy per watch keeps a long history several MB smaller
             out.append(
                 {
-                    "day": found.isoformat(),
+                    "day": sys.intern(found.isoformat()),
                     "kind": kind,
                     "id": tmdb,
-                    "key": f"{kind}:{tmdb}" if tmdb is not None else f"{kind}:?:{title}",
-                    "title": title,
+                    "key": sys.intern(f"{kind}:{tmdb}" if tmdb is not None else f"{kind}:?:{title}"),
+                    "title": sys.intern(title),
                     "anime": bool(obj.get("is_anime")),
                     "rewatch": bool(rewatch),
                     "minutes": minutes,

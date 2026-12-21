@@ -53,7 +53,7 @@ const stop = () => server.kill();
 process.on("exit", stop);
 for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => process.exit(130));
 
-const url = `http://localhost:${port}/`;
+const url = `http://127.0.0.1:${port}/`;
 for (let i = 0; ; i++) {
   try {
     if ((await fetch(url)).ok) break;

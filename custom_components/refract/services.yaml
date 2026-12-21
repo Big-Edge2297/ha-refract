@@ -75,10 +75,10 @@ log_movie_play:
     refract_id:
       selector: {text: {}}
     tmdb_id:
-      example: 95396
+      example: 27205
       selector: {number: {mode: box, min: 1}}
     imdb_id:
-      example: tt11280740
+      example: tt1375666
       selector: {text: {}}
     tvdb_id:
       selector: {number: {mode: box, min: 1}}

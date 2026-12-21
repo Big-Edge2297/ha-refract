@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import time
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
@@ -43,6 +43,7 @@ from .api import (
     RefractConnectionError,
     RefractError,
     RefractRateLimitError,
+    RefractRequestError,
     RefractScopeError,
     RefractSyncResetError,
 )
@@ -72,6 +73,9 @@ from .util import flatten_numbers
 
 # Changes after which the watch history (or the play sessions) are worth reading again
 _WATCH_CHANGES = frozenset({"episode_watch", "movie_play", "show_rewatch", "game_session", "game_playthrough"})
+# Changes to things the integration doesn't read (Refract's ratings): no refresh for those. Any other
+# type, known or new, refreshes, so a change Refract adds later is never missed.
+_IGNORED_CHANGES = frozenset({"rating", "game_rating"})
 
 # What reading the history or the TMDB cache can raise on data of an unexpected shape
 _SHAPE_ERRORS = (TypeError, ValueError, AttributeError, KeyError, IndexError, OverflowError)
@@ -136,6 +140,13 @@ class RefractCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._refreshing = False
         self._polling = False
         self._history_gen = 0  # bumped by every reason to read the history again
+        # after a failed history read: when to try again (it is many pages; a retry on every refresh
+        # would hit Refract's rate limit over and over)
+        self._history_next_try: datetime | None = None
+        self._history_failures = 0
+        self._history_reads = 0
+        self._wraps_cache: tuple[tuple, Any] | None = None
+        self._setup_readable: set[str] | None = None  # the endpoints that answered when the entities were made
 
     def invalidate_history(self) -> None:
         """A watch was written: read the history again, but at most every HISTORY_FEED_MINUTES.
@@ -148,18 +159,24 @@ class RefractCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     def _history_due(self) -> bool:
         """A watch is waiting for the history and the copy is old enough to read it again."""
+        now = dt_util.utcnow()
         return bool(
             self._history_feed_stale
             and self._history
-            and dt_util.utcnow() - self._history["at"] >= timedelta(minutes=HISTORY_FEED_MINUTES)
+            and now - self._history["at"] >= timedelta(minutes=HISTORY_FEED_MINUTES)
+            and (self._history_next_try is None or now >= self._history_next_try)
         )
 
     async def _async_history(self, has_scope: bool) -> dict[str, Any] | None:
         """Watch history, refreshed at most hourly because it is many pages."""
         if not self.config_entry.options.get(CONF_FETCH_HISTORY, True) or not has_scope:
+            # nothing to wait for: a watch can't reach a history that isn't read
+            self._history_feed_stale = False
             return None
         now = dt_util.utcnow()
         gen = self._history_gen
+        if self._history_next_try is not None and now < self._history_next_try:
+            return self._history  # the last read failed (also a first one): wait before trying the many pages again
         if self._history and not self._history_stale:
             age = now - self._history["at"]
             feed_due = self._history_feed_stale and age >= timedelta(minutes=HISTORY_FEED_MINUTES)
@@ -171,18 +188,35 @@ class RefractCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         except RefractAuthError:
             raise
         except RefractError as err:
-            LOGGER.debug("Could not refresh the watch history, keeping the last copy: %s", err)
+            self._history_failed(now, err)
             return self._history
         sessions = await self._async_game_sessions()
         try:
-            return self._parse_history(episodes, movies, now, sessions, gen)
+            history = self._parse_history(episodes, movies, now, sessions, gen)
         except _SHAPE_ERRORS as err:
             if not self._shape_warned:
                 self._shape_warned = True
                 LOGGER.warning(
                     "The watch history from Refract could not be read (%s); keeping the last copy", type(err).__name__
                 )
+            self._history_failed(now, err)  # an answer that can't be read is waited for like one that failed
             return self._history
+        self._history_failures = 0
+        self._history_next_try = None
+        return history
+
+    def _history_failed(self, now: datetime, err: Exception) -> None:
+        """Wait before the next try of the history: 10, 20, 40, then 60 minutes, or Retry-After if longer."""
+        self._history_failures += 1
+        wait = min(HISTORY_FEED_MINUTES * 2 ** (self._history_failures - 1), HISTORY_REFRESH_MINUTES) * 60
+        if isinstance(err, RefractRateLimitError) and err.retry_after:
+            wait = max(wait, min(err.retry_after, 3600))
+        self._history_next_try = now + timedelta(seconds=wait)
+        LOGGER.debug(
+            "Could not refresh the watch history (%s); keeping the last copy, next try in %d min",
+            type(err).__name__,
+            wait // 60,
+        )
 
     async def _async_game_sessions(self) -> list[dict] | None:
         """Play sessions for the wraps; None (the last copy is kept) when Refract can't give them."""
@@ -222,12 +256,21 @@ class RefractCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if sessions is not None
             else (self._history or {}).get("games", []),
             "at": now,
+            "read": self._history_reads + 1,  # which read this is (the wraps are rebuilt for a new one)
         }
+        self._history_reads += 1
         # a watch written while the pages were being read may not be in them: keep it waiting
         if gen is None or gen == self._history_gen:
             self._history_stale = False
             self._history_feed_stale = False
         return self._history
+
+    def may_ask_refract(self) -> bool:
+        """False while Refract asked to wait (rate limit) or the key was rejected: extra reads (the
+        calendar panel) then answer from what is already there."""
+        if isinstance(self.last_exception, ConfigEntryAuthFailed):
+            return False
+        return self.last_update_success or time.monotonic() >= self._probe_paused_until
 
     # ------------------------------------------------------------ changes feed
     @property
@@ -287,16 +330,23 @@ class RefractCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return
         changed = watched = False
         cursor = self._cursor
+        seen = {cursor}
         try:
             for _ in range(FEED_MAX_PAGES):
                 page = await self.api.get_changes(cursor)
                 for change in page["data"]:
-                    changed = True
-                    if change.get("type") in _WATCH_CHANGES:
+                    kind = change.get("type")
+                    if kind not in _IGNORED_CHANGES:
+                        changed = True
+                    if kind in _WATCH_CHANGES:
                         watched = True
                 cursor = page["next_cursor"]
                 if not page["has_more"]:
                     break
+                if cursor in seen:
+                    # "more" without moving on: a fault on Refract's side; don't ask again every minute
+                    raise RefractRequestError(200, "bad_response", "the changes cursor did not move")
+                seen.add(cursor)
         except RefractSyncResetError:
             # the cursor can't be brought up to date: read everything again, with a new head
             self._cursor = None
@@ -355,6 +405,18 @@ class RefractCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._feed_pending = False
         await self.async_request_refresh()
 
+    def _reload_if_granted(self, readable: set[str]) -> None:
+        """The entities are made at setup from what the key may read. When an endpoint refused at setup
+        answers later (the user turned the permission on in Refract), reload, so the new entities appear.
+        A 403 is asked again at most hourly, so even a permission that comes and goes reloads at most
+        once an hour."""
+        if self._setup_readable is None:
+            self._setup_readable = readable
+        elif new := readable - self._setup_readable:
+            LOGGER.info("The Refract key can now read %s; reloading to add the entities", ", ".join(sorted(new)))
+            self._setup_readable = readable | self._setup_readable
+            self.hass.config_entries.async_schedule_reload(self.config_entry.entry_id)
+
     def _report_permissions(self, scopes: dict[str, bool]) -> None:
         """A repair when the key can read neither the library nor the history: nothing is left to show."""
         issue_id = missing_permissions_issue_id(self.config_entry.entry_id)
@@ -366,6 +428,7 @@ class RefractCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 is_fixable=False,
                 severity=ir.IssueSeverity.WARNING,
                 translation_key=ISSUE_MISSING_PERMISSIONS,
+                translation_placeholders={"account": self.config_entry.title},
             )
         else:
             ir.async_delete_issue(self.hass, DOMAIN, issue_id)
@@ -383,33 +446,39 @@ class RefractCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     async def _async_read_all(self) -> dict[str, Any]:
         scopes: dict[str, bool] = {}
+        readable: set[str] = set()  # the endpoints that answered (not a 403) in this refresh
 
-        async def guard(scope: str, func, default):
-            """Run a call; a 403 means the key simply lacks that permission (asked again in an hour)."""
-            if time.monotonic() < self._denied.get(scope, 0.0):
+        async def guard(scope: str, func, default, key: str):
+            """Run a call; a 403 means the key simply lacks that permission (asked again in an hour).
+
+            Remembered per endpoint (`key`), not per permission: a 403 on one endpoint must not hide
+            the others that share its permission.
+            """
+            if time.monotonic() < self._denied.get(key, 0.0):
                 scopes.setdefault(scope, False)
                 return default
             try:
                 result = await func()
             except RefractScopeError:
                 scopes.setdefault(scope, False)
-                self._denied[scope] = time.monotonic() + SCOPE_RECHECK_MINUTES * 60
+                self._denied[key] = time.monotonic() + SCOPE_RECHECK_MINUTES * 60
                 return default
             scopes[scope] = True
-            self._denied.pop(scope, None)
+            readable.add(key)
+            self._denied.pop(key, None)
             return result
 
         self._feed_pending = False  # this refresh reads everything the feed reported so far
         await self._async_take_head()
         try:
-            me = await guard(SCOPE_PROFILE, self.api.get_me, None)
-            library = await guard(SCOPE_LIBRARY, self.api.get_library, [])
+            me = await guard(SCOPE_PROFILE, self.api.get_me, None, "me")
+            library = await guard(SCOPE_LIBRARY, self.api.get_library, [], "library")
             today = dt_util.now().date()
             calendar = await guard(
-                SCOPE_LIBRARY, lambda: self.api.get_calendar(today.isoformat(), 31), None
+                SCOPE_LIBRARY, lambda: self.api.get_calendar(today.isoformat(), 31), None, "calendar"
             )
-            up_next = await guard(SCOPE_HISTORY, self.api.get_up_next, [])
-            stats = await guard(SCOPE_HISTORY, self.api.get_stats, {})
+            up_next = await guard(SCOPE_HISTORY, self.api.get_up_next, [], "up_next")
+            stats = await guard(SCOPE_HISTORY, self.api.get_stats, {}, "stats")
             history = await self._async_history(bool(scopes.get(SCOPE_HISTORY)))
         except RefractAuthError as err:
             self._probe_allowed = False
@@ -427,6 +496,7 @@ class RefractCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._probe_allowed = isinstance(err, RefractConnectionError)
             raise UpdateFailed(str(err)) from err
         self._report_permissions(scopes)
+        self._reload_if_granted(readable)
 
         if isinstance(stats, dict) and set(stats) == {"data"} and isinstance(stats["data"], dict):
             stats = stats["data"]
@@ -499,13 +569,16 @@ class RefractCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
         if self.tmdb and (candidates or records):
             # The titles of the months the wraps show come first, then the most watched ones
+            cutoff = (today - timedelta(days=400)).isoformat()
             recent = [
                 (r["kind"], r["id"])
                 for r in sorted(records, key=lambda r: r["day"], reverse=True)
-                if r["id"] is not None and r["day"] >= (dt_util.now().date() - timedelta(days=400)).isoformat()
+                if r["id"] is not None and r["day"] >= cutoff
             ]
             wanted = list(dict.fromkeys(recent + [(c["kind"], c["id"]) for c in candidates]))
-            profiles = await self.tmdb.async_profiles(wanted)
+            profiles = await self.tmdb.async_profiles(
+                wanted, prune=history is not None or not self.config_entry.options.get(CONF_FETCH_HISTORY, True)
+            )
         try:
             if self.tmdb and library:
                 top_picks = build_top_picks(
@@ -516,30 +589,45 @@ class RefractCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     TMDB_IMAGE_BASE,
                 )
             if records or game_records:
-                wraps = build_wraps(
-                    records,
-                    profiles,
-                    dt_util.now().date(),
+                # The wraps only change with the history, the TMDB details, the day or the averages:
+                # built again only then (they are the heaviest part of a refresh)
+                key = (
+                    (history or {}).get("read"),
+                    self.tmdb.profiles_version if self.tmdb else None,
+                    len(profiles),
+                    today,
                     per_episode or per_item,
                     average_movie_minutes(flat) or per_item,
-                    TMDB_IMAGE_BASE,
-                    games=game_records,
                 )
-                wraps["years"] = build_year_wraps(
-                    records,
-                    profiles,
-                    dt_util.now().date(),
-                    per_episode or per_item,
-                    average_movie_minutes(flat) or per_item,
-                    TMDB_IMAGE_BASE,
-                    games=game_records,
-                )
+                if self._wraps_cache is not None and self._wraps_cache[0] == key:
+                    wraps = self._wraps_cache[1]
+                else:
+                    wraps = build_wraps(
+                        records,
+                        profiles,
+                        today,
+                        per_episode or per_item,
+                        average_movie_minutes(flat) or per_item,
+                        TMDB_IMAGE_BASE,
+                        games=game_records,
+                    )
+                    wraps["years"] = build_year_wraps(
+                        records,
+                        profiles,
+                        today,
+                        per_episode or per_item,
+                        average_movie_minutes(flat) or per_item,
+                        TMDB_IMAGE_BASE,
+                        games=game_records,
+                    )
+                    self._wraps_cache = (key, wraps)
         except _SHAPE_ERRORS as err:
             # Cached TMDB data of an unexpected shape: drop it (it is fetched again) and go on without it
             LOGGER.warning("The cached TMDB details could not be used (%s); they are fetched again", type(err).__name__)
             if self.tmdb:
                 self.tmdb.reset_profiles()
             top_picks = wraps = None
+            self._wraps_cache = None
 
         self._last_refresh = time.monotonic()
         anime_titles = {

@@ -118,6 +118,24 @@ class RefractConfigFlow(ConfigFlow, domain=DOMAIN):
             step_id="reauth_confirm", data_schema=KEY_SCHEMA, errors=errors
         )
 
+    async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Put a new key in for the same account (Settings > Devices & services > Refract > Reconfigure),
+        without waiting for Refract to reject the old one."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            me, error = await self._validate(user_input[CONF_API_KEY])
+            if error:
+                errors["base"] = error
+            else:
+                # raise_on_progress=False: another flow open for the same account must not stop this one
+                await self.async_set_unique_id(str(me["id"]), raise_on_progress=False)
+                self._abort_if_unique_id_mismatch(reason="wrong_account")
+                return self.async_update_reload_and_abort(
+                    self._get_reconfigure_entry(),
+                    data_updates={CONF_API_KEY: user_input[CONF_API_KEY].strip()},
+                )
+        return self.async_show_form(step_id="reconfigure", data_schema=KEY_SCHEMA, errors=errors)
+
     @staticmethod
     @callback
     def async_get_options_flow(config_entry) -> RefractOptionsFlow:

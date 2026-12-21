@@ -1,5 +1,4 @@
 import "./refract-stats-card";
-import "./editor";
 import "./section-cards";
 import { SECTION_CARDS } from "./section-cards";
 import { CARD_TYPE, DOCS_URL, VERSION } from "./const";

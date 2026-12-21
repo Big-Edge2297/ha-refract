@@ -17,7 +17,7 @@ from .const import CONF_API_KEY, CONF_TMDB_API_KEY, DOMAIN, FEED_POLL_SECONDS, L
 from .coordinator import RefractConfigEntry, RefractCoordinator, RefractData
 from .frontend import async_register_card
 from .services import async_setup_services
-from .tmdb import TmdbClient, valid_key
+from .tmdb import TmdbClient, async_remove_caches, valid_key
 
 PLATFORMS = [Platform.SENSOR, Platform.CALENDAR, Platform.TODO]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -66,6 +66,12 @@ async def async_unload_entry(hass: HomeAssistant, entry: RefractConfigEntry) -> 
     ir.async_delete_issue(hass, DOMAIN, tmdb_issue_id(entry.entry_id))
     ir.async_delete_issue(hass, DOMAIN, missing_permissions_issue_id(entry.entry_id))
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: RefractConfigEntry) -> None:
+    """The account was deleted: its TMDB cache files go with it (and the old shared ones with the last account)."""
+    others = [e for e in hass.config_entries.async_entries(DOMAIN) if e.entry_id != entry.entry_id]
+    await async_remove_caches(hass, entry.entry_id, last_entry=not others)
 
 
 async def _async_reload(hass: HomeAssistant, entry: RefractConfigEntry) -> None:

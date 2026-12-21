@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 from homeassistant.components.sensor import (
@@ -41,23 +41,55 @@ def _count(status: str | None = None, *, kind: str | None = None, anime: bool | 
     return fn
 
 
-def _last_watched(data: dict[str, Any]) -> dict[str, Any] | None:
-    watched = [i for i in data["library"] if (i.get("progress") or {}).get("last_watched_at")]
-    if not watched:
+def _when(value: Any) -> datetime | None:
+    """A watch time as an aware datetime, whatever form Refract gives it in.
+
+    An ISO string with an offset is used as it is; one without (or a plain date) is read in Home
+    Assistant's time zone; a `{"local", "tz"}` block in its own zone. Anything else is no time at all.
+    """
+    tz = dt_util.get_default_time_zone()
+    if isinstance(value, dict):
+        try:
+            zone = dt_util.get_time_zone(value["tz"]) if isinstance(value.get("tz"), str) else None
+        except (ValueError, OSError):  # "", "../x", a path or a very long name: not a zone at all
+            zone = None
+        tz, value = zone or tz, value.get("local")
+    if not isinstance(value, str) or not value:
         return None
-    return max(watched, key=lambda i: i["progress"]["last_watched_at"])
+    try:
+        when = dt_util.parse_datetime(value)
+        if when is None:
+            day = dt_util.parse_date(value)
+            when = datetime(day.year, day.month, day.day) if day else None
+    except (TypeError, ValueError):
+        return None
+    if when is None:
+        return None
+    return when if when.tzinfo else when.replace(tzinfo=tz)
+
+
+def _last_watched(data: dict[str, Any]) -> tuple[dict[str, Any], datetime] | None:
+    best: tuple[dict[str, Any], datetime] | None = None
+    for item in data["library"]:
+        progress = item.get("progress")
+        when = _when(progress.get("last_watched_at")) if isinstance(progress, dict) else None
+        if when is not None and (best is None or when > best[1]):
+            best = (item, when)
+    return best
 
 
 def _last_watched_value(data: dict[str, Any]) -> datetime | None:
-    item = _last_watched(data)
-    return dt_util.parse_datetime(item["progress"]["last_watched_at"]) if item else None
+    found = _last_watched(data)
+    return found[1] if found else None
 
 
 def _last_watched_attrs(data: dict[str, Any]) -> dict[str, Any]:
-    item = _last_watched(data)
-    if not item:
+    found = _last_watched(data)
+    if not found:
         return {}
-    last = item["progress"].get("last_watched") or {}
+    item = found[0]
+    last = item["progress"].get("last_watched")
+    last = last if isinstance(last, dict) else {}
     return {
         "title": item.get("title"),
         "season": last.get("season"),
@@ -126,15 +158,27 @@ def _average_attrs(data: dict[str, Any]) -> dict[str, Any]:
     return dict(info["average"]) if info else {}
 
 
+def _last_month() -> str:
+    """The month before this one, as YYYY-MM, in Home Assistant's time zone."""
+    first = dt_util.now().date().replace(day=1)
+    return (first - timedelta(days=1)).strftime("%Y-%m")
+
+
 def _wrap_value(data: dict[str, Any]) -> int | None:
-    # the state is the newest finished month; the running month is the first of the `months` attribute
-    months = [m for m in (data.get("wraps") or {}).get("months") or [] if not m.get("partial")]
-    return months[0]["items"] if months else None
+    # The state is last month's items (0 when nothing was watched then; the wraps leave out empty
+    # months, so the newest finished one in the list can be older). The running month is the first of
+    # the `months` attribute.
+    if not data.get("wraps"):
+        return None
+    wanted = _last_month()
+    month = next((m for m in data["wraps"].get("months") or [] if m.get("month") == wanted), None)
+    return month["items"] if month else 0
 
 
 def _wrap_attrs(data: dict[str, Any]) -> dict[str, Any]:
     wraps = data.get("wraps") or {}
     return {
+        "month": _last_month(),
         "months": wraps.get("months") or [],
         "years": wraps.get("years") or [],
         "pending": wraps.get("pending", 0),
@@ -323,7 +367,11 @@ class RefractSensor(RefractEntity, SensorEntity):
 
     entity_description: RefractSensorDescription
     _unrecorded_attributes = frozenset(
-        {"items", "days", "shows", "episodes", "actor", "director", "writer", "decade", "genre", "country", "months"}
+        {
+            "items", "days", "shows", "episodes", "actor", "director", "writer", "decade", "genre", "country",
+            # the wraps: large, and rebuilt after every watch; the state and `month` are enough for history
+            "months", "years", "pending", "firsts_ready",
+        }
     )
 
     def __init__(self, coordinator: RefractCoordinator, description: RefractSensorDescription) -> None:

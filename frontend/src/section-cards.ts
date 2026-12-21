@@ -1,4 +1,5 @@
 import { SECTION_EDITOR_TYPE } from "./const";
+import { loadEditor } from "./lazy";
 import { defineOnce } from "./define";
 import { RefractStatsCard } from "./refract-stats-card";
 import type { SectionId } from "./types";
@@ -16,7 +17,7 @@ export const SECTION_CARDS: SectionCardInfo[] = [
   { section: "hero", type: "refract-total-watch-time-card", name: "Refract: Total watch time", description: "Your total watch time, with the library, movie and episode counts and a fun comparison." },
   { section: "watch_time", type: "refract-watch-time-card", name: "Refract: Time spent", description: "Time spent on TV shows, movies, anime and games." },
   { section: "library", type: "refract-library-card", name: "Refract: Library", description: "Your library by status." },
-  { section: "still_to_finish", type: "refract-still-to-finish-card", name: "Refract: Still to finish", description: "Time left to finish the movies and shows you started." },
+  { section: "still_to_finish", type: "refract-still-to-finish-card", name: "Refract: Still to finish", description: "Time left to watch the movies and shows you haven't finished yet." },
   { section: "streak", type: "refract-streak-card", name: "Refract: Streak", description: "Your current and longest streak of days." },
   { section: "average", type: "refract-average-card", name: "Refract: Average per week", description: "Your weekly average and how it compares with the weeks before." },
   { section: "last_7_days", type: "refract-last-7-days-card", name: "Refract: Last 7 days", description: "Episodes and movies of the last seven days." },
@@ -37,6 +38,7 @@ for (const info of SECTION_CARDS) {
     }
 
     public static async getConfigElement(): Promise<HTMLElement> {
+      await loadEditor();
       const editor = document.createElement(SECTION_EDITOR_TYPE) as HTMLElement & { section?: SectionId };
       editor.section = section;
       return editor;

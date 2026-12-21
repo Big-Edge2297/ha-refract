@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Refract koppelen",
-        "description": "Open in de Refract-app 'Settings > Connections > Personal keys', maak een persoonlijke sleutel aan en plak die hier. Schakel de rechten in die Home Assistant mag gebruiken.",
+        "description": "Open in Refract (op het web via getrefract.app, of in de app) 'Settings > Connections > Personal keys', maak een persoonlijke sleutel aan en plak die hier. Schakel de rechten in die Home Assistant mag gebruiken.",
         "data": {
           "api_key": "API-sleutel"
         }
@@ -11,6 +11,13 @@
       "reauth_confirm": {
         "title": "Refract opnieuw verifiëren",
         "description": "Je sleutel is geweigerd of ingetrokken. Plak een nieuwe voor hetzelfde account.",
+        "data": {
+          "api_key": "API-sleutel"
+        }
+      },
+      "reconfigure": {
+        "title": "Refract-API-sleutel wijzigen",
+        "description": "Plak een nieuwe sleutel voor hetzelfde Refract-account. Maak die aan in Refract via 'Settings > Connections > Personal keys'.",
         "data": {
           "api_key": "API-sleutel"
         }
@@ -27,7 +34,8 @@
     "abort": {
       "already_configured": "Dit Refract-account is al ingesteld.",
       "reauth_successful": "Opnieuw verifiëren geslaagd.",
-      "wrong_account": "Die sleutel hoort bij een ander Refract-account."
+      "wrong_account": "Die sleutel hoort bij een ander Refract-account.",
+      "reconfigure_successful": "De nieuwe sleutel is opgeslagen."
     }
   },
   "options": {
@@ -42,8 +50,8 @@
           "remove_tmdb_key": "Opgeslagen TMDB-sleutel verwijderen"
         },
         "data_description": {
-          "scan_interval": "Hoe vaak Refract op wijzigingen wordt gecontroleerd.",
-          "fetch_history": "Nodig voor 'Afgelopen 7 dagen', 'Gemiddeld per week' en 'Maandoverzicht'. De geschiedenis wordt elk uur vernieuwd en kan bij grote bibliotheken veel verzoeken opleveren.",
+          "scan_interval": "Hoe vaak alles opnieuw volledig wordt gelezen. Wijzigingen in Refract komen sowieso binnen een paar minuten door.",
+          "fetch_history": "Nodig voor 'Afgelopen 7 dagen', 'Gemiddeld per week', 'Maandoverzicht' en 'Laatste 12 maanden'. De geschiedenis wordt elk uur opnieuw gelezen, en binnen 10 minuten nadat iets als bekeken is gemarkeerd. Bij grote bibliotheken kunnen dat veel verzoeken zijn.",
           "tmdb_api_key": "Een TMDB v3-API-sleutel of v4-leestoken. De opgeslagen sleutel wordt hier niet getoond: laat het veld leeg om hem te behouden.",
           "remove_tmdb_key": "Zet posters en de onderdelen die TMDB nodig hebben uit."
         }
@@ -232,7 +240,7 @@
   },
   "issues": {
     "tmdb_key_rejected": {
-      "title": "TMDB heeft je API-sleutel geweigerd",
+      "title": "TMDB heeft de API-sleutel geweigerd ({account})",
       "fix_flow": {
         "step": {
           "confirm": {
@@ -250,8 +258,37 @@
       }
     },
     "missing_permissions": {
-      "title": "Je Refract-sleutel kan niets lezen",
-      "description": "Refract heeft deze sleutel geweigerd voor zowel de bibliotheek als de kijkgeschiedenis, dus er is niets om te tonen. Open in de Refract-app 'Settings > Connections > Personal keys' en schakel voor deze sleutel de rechten voor bibliotheek en geschiedenis in (of maak een nieuwe sleutel). Deze melding verdwijnt zodra de sleutel ze kan lezen."
+      "title": "Je Refract-sleutel kan niets lezen ({account})",
+      "description": "Refract heeft deze sleutel geweigerd voor zowel de bibliotheek als de kijkgeschiedenis, dus er is niets om te tonen. Open in Refract (op het web of in de app) 'Settings > Connections > Personal keys' en schakel voor deze sleutel de rechten voor bibliotheek en geschiedenis in. De entiteiten verschijnen dan ongeveer een uur later vanzelf (bij de volgende update), of meteen als je de integratie herlaadt. Wil je een nieuwe sleutel gebruiken, kies dan 'Opnieuw configureren' bij de integratie."
+    }
+  },
+  "exceptions": {
+    "unknown_account": {
+      "message": "Er is geen geladen Refract-account met die config_entry_id."
+    },
+    "several_accounts": {
+      "message": "Er is meer dan één Refract-account ingesteld: geef met config_entry_id aan welk."
+    },
+    "no_account": {
+      "message": "Er is geen Refract-account geladen."
+    },
+    "not_found": {
+      "message": "Refract heeft geen titel met {id_type}-id {value}."
+    },
+    "missing_id": {
+      "message": "Geef refract_id, tmdb_id, imdb_id of tvdb_id op."
+    },
+    "missing_permission": {
+      "message": "Je Refract-API-sleutel heeft niet het recht dat deze actie nodig heeft. Open in Refract 'Settings > Connections > Personal keys' en schakel voor deze sleutel het bijbehorende schrijfrecht in."
+    },
+    "refract_error": {
+      "message": "Refract: {error}"
+    },
+    "not_on_watchlist": {
+      "message": "{count} van de items staan niet op deze kijklijst."
+    },
+    "watchlist_permission": {
+      "message": "Je Refract-API-sleutel heeft het recht 'Add, remove and move titles in your library' nodig. Open in Refract 'Settings > Connections > Personal keys' om het in te schakelen."
     }
   }
 }

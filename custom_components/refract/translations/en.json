@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Connect Refract",
-        "description": "In the Refract app open Settings > Connections > Personal keys, create a personal key and paste it here. Enable the permissions you want Home Assistant to use.",
+        "description": "In Refract (on the web at getrefract.app, or in the app), open Settings > Connections > Personal keys, create a personal key and paste it here. Enable the permissions you want Home Assistant to use.",
         "data": {
           "api_key": "API key"
         }
@@ -11,6 +11,13 @@
       "reauth_confirm": {
         "title": "Re-authenticate Refract",
         "description": "Your key was rejected or revoked. Paste a new one for the same account.",
+        "data": {
+          "api_key": "API key"
+        }
+      },
+      "reconfigure": {
+        "title": "Change the Refract API key",
+        "description": "Paste a new key for the same Refract account. Create it in Refract at Settings > Connections > Personal keys.",
         "data": {
           "api_key": "API key"
         }
@@ -27,7 +34,8 @@
     "abort": {
       "already_configured": "This Refract account is already set up.",
       "reauth_successful": "Re-authentication succeeded.",
-      "wrong_account": "That key belongs to a different Refract account."
+      "wrong_account": "That key belongs to a different Refract account.",
+      "reconfigure_successful": "The new key is saved."
     }
   },
   "options": {
@@ -42,8 +50,8 @@
           "remove_tmdb_key": "Remove the saved TMDB key"
         },
         "data_description": {
-          "scan_interval": "How often Refract is checked for changes.",
-          "fetch_history": "Needed for 'Last 7 days', 'Average per week' and 'Monthly wrap'. History is refreshed hourly and can be many requests for large libraries.",
+          "scan_interval": "How often everything is read again in full. Changes made in Refract are picked up within a minute or two anyway.",
+          "fetch_history": "Needed for 'Last 7 days', 'Average per week', 'Monthly wrap' and 'Last 12 months'. The history is read again every hour, and within 10 minutes after something is marked watched. For large libraries this can be many requests.",
           "tmdb_api_key": "A TMDB v3 API key or v4 read access token. The saved key is not shown here: leave the field empty to keep it.",
           "remove_tmdb_key": "Turns posters and the sections that need TMDB off."
         }
@@ -232,7 +240,7 @@
   },
   "issues": {
     "tmdb_key_rejected": {
-      "title": "TMDB rejected your API key",
+      "title": "TMDB rejected the API key ({account})",
       "fix_flow": {
         "step": {
           "confirm": {
@@ -250,8 +258,37 @@
       }
     },
     "missing_permissions": {
-      "title": "Your Refract key can't read anything",
-      "description": "Refract refused this key for both the library and the watch history, so there is nothing to show. In the Refract app, open Settings > Connections > Personal keys and enable the library and history permissions for this key (or create a new key). This message goes away when the key can read them."
+      "title": "Your Refract key can't read anything ({account})",
+      "description": "Refract refused this key for both the library and the watch history, so there is nothing to show. In Refract (on the web or in the app), open Settings > Connections > Personal keys and enable the library and history permissions for this key. The entities then appear by themselves about an hour later (with the next update), or straight away when you reload the integration. To use a new key instead, choose Reconfigure on the integration."
+    }
+  },
+  "exceptions": {
+    "unknown_account": {
+      "message": "There is no loaded Refract account with that config_entry_id."
+    },
+    "several_accounts": {
+      "message": "More than one Refract account is set up: say which one with config_entry_id."
+    },
+    "no_account": {
+      "message": "No Refract account is loaded."
+    },
+    "not_found": {
+      "message": "Refract has no title with {id_type} id {value}."
+    },
+    "missing_id": {
+      "message": "Give refract_id, tmdb_id, imdb_id or tvdb_id."
+    },
+    "missing_permission": {
+      "message": "Your Refract API key doesn't have the permission this action needs. In Refract, open Settings > Connections > Personal keys and enable the matching write permission for this key."
+    },
+    "refract_error": {
+      "message": "Refract: {error}"
+    },
+    "not_on_watchlist": {
+      "message": "{count} of the items are not on this watchlist."
+    },
+    "watchlist_permission": {
+      "message": "Your Refract API key needs the 'Add, remove and move titles in your library' permission. In Refract, open Settings > Connections > Personal keys to enable it."
     }
   }
 }

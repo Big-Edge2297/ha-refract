@@ -21,7 +21,7 @@ cd frontend && npm install --no-save playwright && npx playwright install chromi
 # the analytics and translations
 pip install pytest && python -m pytest -q tests --ignore=tests/ha
 
-# the integration inside Home Assistant (a recent Python is needed)
+# the integration inside Home Assistant (needs Python 3.14, like the Home Assistant version pinned there)
 pip install -r tests/ha/requirements.txt
 python -m pytest -p pytest_homeassistant_custom_component -q tests/ha
 ```
@@ -39,7 +39,7 @@ Translated texts must not contain URLs (the *Validate* workflow's hassfest rejec
 Dependabot opens a pull request every Monday for newer npm packages of the card and newer versions of the GitHub actions (`.github/dependabot.yml`). The *Dependency audit* workflow checks the packages every Monday and when `package.json` or its lock file change:
 
 - the libraries bundled into the card (`lit`) must have no known vulnerability, or the workflow fails;
-- the build tools (`esbuild`, `typescript`, ...) are reported without failing, because they don't ship in the card. The audit currently lists a moderate advisory about the development server of `esbuild`, which the build does not use.
+- the build tools (`esbuild`, `typescript`, ...) are reported without failing, because they don't ship in the card. Any advisory there concerns only the development tools; the audit of the card's own dependencies (`--omit=dev`) has to be clean.
 
 **An npm update changes the card file.** The *Frontend* workflow fails when `custom_components/refract/www/refract-stats-card.js` is not what the source builds to, so a Dependabot pull request for the card stays red until the card is rebuilt:
 

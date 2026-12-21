@@ -1,6 +1,6 @@
 # Translations
 
-The card and the integration are translated into German (`de`), French (`fr`), Spanish (`es`), Italian (`it`), Dutch (`nl`), Portuguese (`pt`, Brazilian) and Polish (`pl`). English is the source. The translations were written without native review, so fixes are welcome. Open an issue or a pull request.
+The card and the integration are translated into German (`de`), French (`fr`), Spanish (`es`), Italian (`it`), Dutch (`nl`), Portuguese (`pt`, Brazilian) and Polish (`pl`). For the integration, `pt.json` is also shipped as `pt-BR.json`, because Home Assistant looks for exactly the profile's language; keep the two the same (a test checks it). English is the source. The translations were written without native review, so fixes are welcome. Open an issue or a pull request.
 
 ## What is translated
 
@@ -14,7 +14,7 @@ Not translated: the card editor and the entity names. The entity ids come from t
 ## Fix a text
 
 1. Find the text in the language's file and change it. Keep placeholders such as `{n}`, `{time}` and `{entity}` exactly as they are, and keep product names (Refract, TMDB, IMDb, TheTVDB) and the words `planned`, `in_progress`, `up_to_date` and `completed`.
-2. For the card, run `npm test` in `frontend` (and `npm run build` to rebuild `custom_components/refract/www/refract-stats-card.js`). For the integration, run `python -m pytest tests`. Both check that the file still has every text of the English version.
+2. For the card, run `npm test` in `frontend` (and `npm run build` to rebuild `custom_components/refract/www/refract-stats-card.js`). For the integration, run `python -m pytest -q tests --ignore=tests/ha`. Both check that the file still has every text of the English version.
 
 ## Plurals
 

@@ -1,11 +1,12 @@
 import { LitElement, html, nothing, type PropertyValues, type TemplateResult } from "lit";
 import { property, state } from "lit/decorators.js";
 import { defineOnce } from "./define";
+import { loadEditor } from "./lazy";
 import { styleMap } from "lit/directives/style-map.js";
 import { CARD_TYPE, DOMAIN, EDITOR_TYPE } from "./const";
 import { discover, type Discovery } from "./discovery";
 import { ensureFlagFont, flagEmoji } from "./flags";
-import { blendedBarStyle, durationParts, durationText, fmtNumber, funStatText, isoDay, pace, shares, sparkPoints, streakDots, timeOfDay, weekdayName } from "./format";
+import { blendedBarStyle, dateFormat, durationParts, durationText, fmtNumber, funStatText, isoDay, pace, regionName, shares, sparkPoints, streakDots, timeOfDay, weekdayName } from "./format";
 import { languageOf, t, tn } from "./localize";
 import { buildModel, showKey, type Average, type CatchupShow, type Model, type ShowItem, type TopPick, type WrapBinge, type WrapGames, type WrapYear } from "./model";
 import { clampPercent, safeColor, tmdbImage } from "./safe";
@@ -36,9 +37,11 @@ export class RefractStatsCard extends LitElement {
   /** Most watched tiles that show their runners-up. */
   @state() private _openPicks: PickKind[] = [];
   /** Monthly wrap: which month (0 is the newest) and which tab. */
-  @state() private _wrapIndex = 0;
+  /** The month the wrap shows (YYYY-MM), so it stays put when a new month starts; none = the newest. */
+  @state() private _wrapMonth?: string;
   @state() private _wrapView: "month" | "year" = "month";
-  @state() private _wrapYear = 0;
+  /** The year the yearly wrap shows, so it stays put when a new year starts; none = the default. */
+  @state() private _wrapYear?: number;
   @state() private _wrapTab: "overview" | "tastes" | "patterns" | "moments" = "overview";
   @state() private _actionState: ActionState = "idle";
   @state() private _actionError = "";
@@ -49,6 +52,7 @@ export class RefractStatsCard extends LitElement {
   private _swipe?: { x: number; y: number };
   private _swipedAt = 0;
   private _disc?: Discovery;
+  private _discAt = 0;
   private _discFor?: { config: RefractCardConfig; entities: unknown; devices: unknown };
   private _actionTimer?: number;
   /** Show picked in the catch-up backlog to take over the Next up tile. Not persisted. */
@@ -59,6 +63,7 @@ export class RefractStatsCard extends LitElement {
   // ------------------------------------------------------------ HA hooks
 
   public static async getConfigElement(): Promise<HTMLElement> {
+    await loadEditor();
     return document.createElement(EDITOR_TYPE);
   }
 
@@ -139,10 +144,13 @@ export class RefractStatsCard extends LitElement {
       this._discFor.config !== cfg ||
       this._discFor.entities !== h.entities ||
       this._discFor.devices !== h.devices ||
-      Object.keys(this._disc.entities).length === 0;
+      // nothing found yet (the integration is still starting): look again, but not on every state change
+      // in the house, which can be many a second; every few seconds is soon enough
+      (Object.keys(this._disc.entities).length === 0 && Date.now() - this._discAt > 5000);
     if (stale) {
       this._disc = discover(h, cfg);
       this._discFor = { config: cfg, entities: h.entities, devices: h.devices };
+      this._discAt = Date.now();
     }
     return this._disc!;
   }
@@ -832,20 +840,11 @@ export class RefractStatsCard extends LitElement {
       await this.hass.callService(DOMAIN, "mark_episode_watched", data);
       this._actionState = "done";
       this._resetActionLater(2500);
-      this._refreshSensors();
     } catch (err) {
       this._actionError = err instanceof Error ? err.message : String(err);
       this._actionState = "error";
       this._resetActionLater(4000);
     }
-  }
-
-  /** Ask HA to poll Refract again instead of waiting for the next scheduled update. */
-  private _refreshSensors(): void {
-    const e = this._discovery().entities;
-    const ids = [e.next_up, e.shows_waiting, e.catch_up, e.last_7_days, e.average_per_week, e.last_watched, e.stats_streak_current_days].filter(Boolean) as string[];
-    if (!ids.length) return;
-    this.hass.callService("homeassistant", "update_entity", { entity_id: ids }).catch(() => undefined);
   }
 
   // ----------------------------------------------------------- catch-up
@@ -953,7 +952,7 @@ export class RefractStatsCard extends LitElement {
         .toUpperCase();
     const countryName = (p: TopPick) => {
       try {
-        return (p.code && new Intl.DisplayNames([lang], { type: "region" }).of(p.code.toUpperCase())) || p.name;
+        return (p.code && regionName(lang, p.code)) || p.name;
       } catch {
         return p.name;
       }
@@ -1103,26 +1102,23 @@ export class RefractStatsCard extends LitElement {
     const max = Math.max(1, ...cells.map((c) => c.n));
     const level = (n: number) => (n === 0 ? 0 : Math.min(4, Math.ceil((n / max) * 4)));
     const dayLabel = (date: string) =>
-      new Intl.DateTimeFormat(lang, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(`${date}T00:00:00Z`));
-    const monthShort = (date: string) => new Intl.DateTimeFormat(lang, { month: "short", timeZone: "UTC" }).format(new Date(`${date}T00:00:00Z`));
+      dateFormat(lang, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(`${date}T00:00:00Z`));
+    const monthShort = (date: string) => dateFormat(lang, { month: "short", timeZone: "UTC" }).format(new Date(`${date}T00:00:00Z`));
     const weekdayNarrow = (row: number) =>
-      new Intl.DateTimeFormat(lang, { weekday: "narrow", timeZone: "UTC" }).format(new Date(Date.UTC(2024, 0, 1 + row)));
+      dateFormat(lang, { weekday: "narrow", timeZone: "UTC" }).format(new Date(Date.UTC(2024, 0, 1 + row)));
 
     // a month name above the first week that starts in it, with room for the name
     const labels: { week: number; text: string }[] = [];
     let lastMonth = "";
-    let lastWeek = -9;
     for (let w = 0; w < weeks; w++) {
       const first = cells[w * 7].date;
       const month = first.slice(0, 7);
       if (month !== lastMonth) {
         lastMonth = month;
         labels.push({ week: w, text: monthShort(first) });
-        lastWeek = w;
       }
     }
     if (labels.length > 1 && labels[1].week - labels[0].week < 4) labels.shift();
-    void lastWeek;
     const head = html`<div class="panel-head"><span class="label">${t(this.hass, "heatmap.title")}</span></div>`;
     if (items === 0) return html`<div class="panel heatmap">${head}<div class="empty">${t(this.hass, "heatmap.none")}</div></div>`;
     const columns = `repeat(${weeks}, minmax(0, 1fr))`;
@@ -1208,17 +1204,17 @@ export class RefractStatsCard extends LitElement {
     if (months.length === 0) {
       return html`<div class="panel wrap">${header(nothing)}<div class="empty">${t(this.hass, "wrap.none")}</div></div>`;
     }
-    const index = Math.min(this._wrapIndex, months.length - 1);
+    const index = Math.max(0, this._wrapMonth ? months.findIndex((x) => x.month === this._wrapMonth) : 0);
     const cur = months[index];
     const [year, month] = cur.month.split("-").map(Number);
     const at = (y: number, mo: number, d = 1) => new Date(Date.UTC(y, mo - 1, d));
     const monthName = (y: number, mo: number) => {
-      const text = new Intl.DateTimeFormat(lang, { month: "long", year: "numeric", timeZone: "UTC" }).format(at(y, mo));
+      const text = dateFormat(lang, { month: "long", year: "numeric", timeZone: "UTC" }).format(at(y, mo));
       return text.charAt(0).toLocaleUpperCase(lang) + text.slice(1);
     };
     const dayName = (iso: string) => {
       const [y, mo, d] = iso.split("-").map(Number);
-      return new Intl.DateTimeFormat(lang, { day: "numeric", month: "short", timeZone: "UTC" }).format(at(y, mo, d));
+      return dateFormat(lang, { day: "numeric", month: "short", timeZone: "UTC" }).format(at(y, mo, d));
     };
     const hoursOf = (minutes: number) => minutes / 60;
     const hoursText = (h: number) => fmtNumber(h, lang, h < 10 ? 1 : 0);
@@ -1228,7 +1224,7 @@ export class RefractStatsCard extends LitElement {
     const elapsed = partial ? Math.max(1, Math.min(daysInMonth, cur.elapsedDays ?? daysInMonth)) : daysInMonth;
     const soFar = partial ? t(this.hass, "wrap.day_of", { day: fmtNumber(elapsed, lang), total: fmtNumber(daysInMonth, lang) }) : "";
     const go = (to: number) => {
-      this._wrapIndex = Math.max(0, Math.min(months.length - 1, to));
+      this._wrapMonth = months[Math.max(0, Math.min(months.length - 1, to))].month;
     };
 
     // the month before this one, when it is in the list too
@@ -1332,7 +1328,7 @@ export class RefractStatsCard extends LitElement {
       const flag = (code: string) => flagEmoji(code) ?? "";
       const country = (code: string, name: string) => {
         try {
-          return (code && new Intl.DisplayNames([lang], { type: "region" }).of(code.toUpperCase())) || name;
+          return (code && regionName(lang, code)) || name;
         } catch {
           return name;
         }
@@ -1389,7 +1385,7 @@ export class RefractStatsCard extends LitElement {
       const perWeekday = new Array(7).fill(0);
       cur.days.forEach((n, i) => (perWeekday[new Date(Date.UTC(year, month - 1, i + 1)).getUTCDay()] += n));
       const top = perWeekday.indexOf(Math.max(...perWeekday));
-      const weekday = new Intl.DateTimeFormat(lang, { weekday: "long", timeZone: "UTC" }).format(new Date(Date.UTC(2024, 0, 7 + top)));
+      const weekday = dateFormat(lang, { weekday: "long", timeZone: "UTC" }).format(new Date(Date.UTC(2024, 0, 7 + top)));
       insight = cur.items ? t(this.hass, "wrap.insight_weekday", { weekday }) : undefined;
     } else if (cur.top[0]) {
       insight = t(this.hass, "wrap.insight_top", { title: cur.top[0].title });
@@ -1411,14 +1407,15 @@ export class RefractStatsCard extends LitElement {
   /** The yearly wrap: the same four pages as a month, for a calendar year, with the months as the chart. */
   private _yearWrap(m: Model, years: WrapYear[]): TemplateResult {
     const lang = languageOf(this.hass);
-    const index = Math.min(this._wrapYear, years.length - 1);
+    const chosen = this._wrapYear !== undefined ? years.findIndex((y) => y.year === this._wrapYear) : -1;
+    const index = chosen >= 0 ? chosen : Math.min(this._defaultYear(years), years.length - 1);
     const cur = years[index];
     const upper = (text: string) => text.charAt(0).toLocaleUpperCase(lang) + text.slice(1);
     const monthName = (mo: number, style: "long" | "short") =>
-      upper(new Intl.DateTimeFormat(lang, { month: style, timeZone: "UTC" }).format(new Date(Date.UTC(2024, mo - 1, 1))));
+      upper(dateFormat(lang, { month: style, timeZone: "UTC" }).format(new Date(Date.UTC(2024, mo - 1, 1))));
     const dayName = (iso: string) => {
       const [y, mo, d] = iso.split("-").map(Number);
-      return new Intl.DateTimeFormat(lang, { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(Date.UTC(y, mo - 1, d)));
+      return dateFormat(lang, { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(Date.UTC(y, mo - 1, d)));
     };
     const hoursOf = (minutes: number) => minutes / 60;
     const hoursText = (h: number) => fmtNumber(h, lang, h < 10 ? 1 : 0);
@@ -1431,7 +1428,7 @@ export class RefractStatsCard extends LitElement {
     const lastMonth = partial ? new Date(Date.UTC(cur.year, 0, elapsed)).getUTCMonth() : 11;
     const soFar = partial ? t(this.hass, "wrap.day_of", { day: fmtNumber(elapsed, lang), total: fmtNumber(daysInYear, lang) }) : "";
     const go = (to: number) => {
-      this._wrapYear = Math.max(0, Math.min(years.length - 1, to));
+      this._wrapYear = years[Math.max(0, Math.min(years.length - 1, to))].year;
     };
 
     // the year before this one, when it is in the list too
@@ -1605,7 +1602,7 @@ export class RefractStatsCard extends LitElement {
             class="wrap-view"
             @click=${() => {
               this._wrapView = inYear ? "month" : "year";
-              if (!inYear) this._wrapYear = this._defaultYear(o.years!);
+              if (!inYear) this._wrapYear = undefined;
             }}
           >
             ${t(this.hass, inYear ? "wrap.view.months" : "wrap.view.year")}

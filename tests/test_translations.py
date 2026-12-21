@@ -6,6 +6,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1] / "custom_components" / "refract"
 TRANSLATIONS = ROOT / "translations"
 LANGUAGES = ["de", "es", "fr", "it", "nl", "pl", "pt"]
+# Home Assistant loads exactly the profile language: a Brazilian profile is pt-BR, so the Brazilian
+# Portuguese text is also shipped under that name (the same content as pt.json)
+ALIASES = {"pt-BR": "pt"}
 
 
 def paths(node, prefix=()):
@@ -25,7 +28,7 @@ def test_strings_json_is_the_english_translation():
 
 
 def test_every_language_file_exists_and_nothing_else_is_there():
-    assert sorted(p.stem for p in TRANSLATIONS.glob("*.json")) == sorted(["en", *LANGUAGES])
+    assert sorted(p.stem for p in TRANSLATIONS.glob("*.json")) == sorted(["en", *LANGUAGES, *ALIASES])
 
 
 def test_every_translation_has_the_same_structure_as_english():
@@ -73,3 +76,8 @@ def test_no_translation_contains_a_url():
             assert "://" not in str(text), f"{name}: {'.'.join(path)} contains a URL, use a description placeholder"
     for path, text in paths(json.loads((ROOT / "strings.json").read_text(encoding="utf-8"))):
         assert "://" not in str(text), f"strings.json: {'.'.join(path)} contains a URL"
+
+
+def test_an_alias_is_an_exact_copy():
+    for alias, source in ALIASES.items():
+        assert load(alias) == load(source), f"{alias}.json must be the same as {source}.json"

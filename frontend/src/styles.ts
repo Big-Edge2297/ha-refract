@@ -145,6 +145,7 @@ export const cardStyles = css`
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px 14px;
+    align-items: start;
   }
   /* narrow cards (phones): the same two columns, with smaller tiles */
   @container picks (max-width: 400px) {
@@ -179,9 +180,6 @@ export const cardStyles = css`
       width: 28px;
       height: 28px;
     }
-  }
-  .picks-grid {
-    align-items: start;
   }
   .pick-cell {
     min-width: 0;
@@ -1099,9 +1097,6 @@ export const cardStyles = css`
     align-items: center;
     gap: 6px;
   }
-  svg .track {
-    stroke: var(--track);
-  }
   /* one pill: a single gradient (see blendedBar) so the colors flow into each other with no seams */
   .status-bar,
   .stack {
@@ -1290,10 +1285,6 @@ export const cardStyles = css`
     border-radius: 3px;
     background: var(--track);
     overflow: hidden;
-  }
-  .progress.thin {
-    height: 4px;
-    border-radius: 2px;
   }
   .progress > span {
     display: block;

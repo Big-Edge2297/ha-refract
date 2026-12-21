@@ -46,14 +46,12 @@ def _runtime(hass: HomeAssistant, call: ServiceCall) -> RefractData:
     if entry_id := call.data.get("config_entry_id"):
         entries = [e for e in entries if e.entry_id == entry_id]
         if not entries:
-            raise ServiceValidationError("There is no loaded Refract account with that config_entry_id")
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="unknown_account")
     elif len(entries) > 1:
         # Guessing would write to the wrong account
-        raise ServiceValidationError(
-            "More than one Refract account is set up: say which one with config_entry_id"
-        )
+        raise ServiceValidationError(translation_domain=DOMAIN, translation_key="several_accounts")
     if not entries:
-        raise ServiceValidationError("No loaded Refract account found")
+        raise ServiceValidationError(translation_domain=DOMAIN, translation_key="no_account")
     return entries[0].runtime_data
 
 
@@ -72,8 +70,12 @@ async def _resolve(data: RefractData, call: ServiceCall, media_type: str) -> str
             found = await data.api.find_refract_id(id_type, str(value), media_type)
             if found:
                 return found
-            raise ServiceValidationError(f"Refract has no {media_type} with {id_type} id {value}")
-    raise ServiceValidationError("Provide refract_id, tmdb_id, imdb_id or tvdb_id")
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="not_found",
+                translation_placeholders={"id_type": id_type, "value": str(value)},
+            )
+    raise ServiceValidationError(translation_domain=DOMAIN, translation_key="missing_id")
 
 
 def _action(
@@ -89,12 +91,11 @@ def _action(
             refract_id = await _resolve(data, call, media_type_for(call))
             await run(data, call, refract_id)
         except RefractScopeError as err:
-            raise HomeAssistantError(
-                "Your Refract API key doesn't have the permission this action needs. "
-                "Create a new key in the app with the matching write permission."
-            ) from err
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="missing_permission") from err
         except RefractError as err:
-            raise HomeAssistantError(f"Refract: {err}") from err
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="refract_error", translation_placeholders={"error": str(err)}
+            ) from err
         if history:
             # only a watch (an episode or a movie) changes the history; a status or the watchlist does not
             data.coordinator.invalidate_history()

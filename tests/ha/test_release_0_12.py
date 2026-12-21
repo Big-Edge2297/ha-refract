@@ -224,12 +224,33 @@ async def test_a_rate_limit_pauses_the_feed_for_retry_after(hass, aioclient_mock
 
 
 async def test_many_pages_of_changes_are_read_in_one_poll_up_to_a_limit(hass, aioclient_mock, entry) -> None:
+    from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMockResponse
+
+    n = {"page": 0}
+
+    async def pages(method, url, data):
+        n["page"] += 1
+        return AiohttpClientMockResponse(method, url, json={"data": [], "next_cursor": f"c{n['page']}", "has_more": True})
+
+    aioclient_mock.get(f"{API}/changes", side_effect=pages)
+    mock_refract(aioclient_mock)
+    with patch("custom_components.refract.coordinator.time.monotonic", Clock()):
+        await setup_entry(hass, entry)
+        await poll(hass, coordinator_of(entry))
+    assert gets(aioclient_mock, "/changes") == 10
+
+
+async def test_a_cursor_that_does_not_move_pauses_the_feed(hass, aioclient_mock, entry) -> None:
     aioclient_mock.get(f"{API}/changes", json={"data": [], "next_cursor": "c9", "has_more": True})
     mock_refract(aioclient_mock)
     with patch("custom_components.refract.coordinator.time.monotonic", Clock()):
         await setup_entry(hass, entry)
-        await coordinator_of(entry).async_poll_changes()
-    assert gets(aioclient_mock, "/changes") == 10
+        coordinator = coordinator_of(entry)
+        await poll(hass, coordinator)
+        assert gets(aioclient_mock, "/changes") == 2, "the second page brought the same cursor back"
+        assert coordinator.feed_status["paused"] is True
+        await poll(hass, coordinator)
+    assert gets(aioclient_mock, "/changes") == 2, "and the next minutes don't ask again"
 
 
 async def test_the_feed_runs_every_minute_and_stops_on_unload(hass, refract_api, entry) -> None:

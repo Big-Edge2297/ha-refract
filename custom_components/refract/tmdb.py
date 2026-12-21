@@ -104,6 +104,30 @@ async def async_validate_key(session: aiohttp.ClientSession, api_key: str) -> st
         return "tmdb_unreachable"
 
 
+# Cache file names. Before 0.14.0 all accounts shared the names without the suffix; those files are read
+# once as a starting point by an account that has none of its own yet.
+_LEGACY_STORE = {"posters": f"{DOMAIN}_posters", "details": f"{DOMAIN}_tmdb_details", "profiles": f"{DOMAIN}_tmdb_profiles"}
+# Profiles no longer asked for (titles gone from the library and the last 400 days) are dropped after this
+_PROFILE_KEEP_DAYS = 60
+
+
+def store_key(kind: str, entry_id: str | None) -> str:
+    """The cache file name of one kind (posters, details, profiles) for one account."""
+    return f"{_LEGACY_STORE[kind]}_{entry_id}" if entry_id else _LEGACY_STORE[kind]
+
+
+async def async_remove_caches(hass: HomeAssistant, entry_id: str, last_entry: bool) -> None:
+    """Delete an account's cache files (the account was removed), and the old shared ones with the last."""
+    keys = [store_key(kind, entry_id) for kind in _LEGACY_STORE]
+    if last_entry:
+        keys += list(_LEGACY_STORE.values())
+    for key in keys:
+        try:
+            await Store(hass, _STORE_VERSION, key).async_remove()
+        except Exception as err:  # noqa: BLE001 - a file that can't be removed must not block removing the account
+            LOGGER.debug("Could not remove the cache file %s (%s)", key, _reason(err))
+
+
 class TmdbClient:
     """Poster paths for shows, cached across restarts."""
 
@@ -116,12 +140,15 @@ class TmdbClient:
         self._api_key = api_key
         self._headers, self._params = _auth(api_key)
         self._dirty: set[str] = set()
-        self._store: Store[dict[str, str]] = Store(hass, _STORE_VERSION, f"{DOMAIN}_posters")
+        # one set of cache files per account: two accounts sharing them overwrote each other's
+        self._store: Store[dict[str, str]] = Store(hass, _STORE_VERSION, store_key("posters", entry_id))
         self._cache: dict[str, str] = {}
-        self._details_store: Store[dict[str, dict[str, Any]]] = Store(hass, _STORE_VERSION, f"{DOMAIN}_tmdb_details")
+        self._details_store: Store[dict[str, dict[str, Any]]] = Store(hass, _STORE_VERSION, store_key("details", entry_id))
         self._details: dict[str, dict[str, Any]] = {}
-        self._profile_store: Store[dict[str, dict[str, Any]]] = Store(hass, _STORE_VERSION, f"{DOMAIN}_tmdb_profiles")
+        self._profile_store: Store[dict[str, dict[str, Any]]] = Store(hass, _STORE_VERSION, store_key("profiles", entry_id))
         self._profiles: dict[str, dict[str, Any]] = {}
+        self.profiles_version = 0  # goes up whenever a profile changes (the wraps are rebuilt then)
+        self._pruned_on: date | None = None
         self._disabled = False
         self._failures: dict[str, tuple[int, float]] = {}  # title -> (failures, when it may be tried again)
         self._paused_until = 0.0
@@ -190,6 +217,7 @@ class TmdbClient:
                 is_fixable=True,
                 severity=ir.IssueSeverity.ERROR,
                 translation_key="tmdb_key_rejected",
+                translation_placeholders={"account": entry.title if (entry := self._hass.config_entries.async_get_entry(self._entry_id or "")) else "Refract"},
                 data={"entry_id": self._entry_id},
             )
 
@@ -198,11 +226,26 @@ class TmdbClient:
         """Whether TMDB has refused the key since the integration started."""
         return self._disabled
 
+    def _save_later(self, kind: str) -> None:
+        """Write one cache file in 10 s; the write clears its "changed" mark, so an unload doesn't repeat it."""
+        store, data = {
+            "posters": (self._store, lambda: self._cache),
+            "details": (self._details_store, lambda: self._details),
+            "profiles": (self._profile_store, lambda: self._profiles),
+        }[kind]
+        self._dirty.add(kind)
+
+        def written():
+            self._dirty.discard(kind)
+            return data()
+
+        store.async_delay_save(written, 10)
+
     def reset_profiles(self) -> None:
         """Forget the cached profiles (they turned out unusable); they are fetched again, a few per refresh."""
         self._profiles = {}
-        self._dirty.add("profiles")
-        self._profile_store.async_delay_save(lambda: self._profiles, 10)
+        self.profiles_version += 1
+        self._save_later("profiles")
 
     def stats(self) -> dict[str, Any]:
         """What is cached, for the diagnostics."""
@@ -227,27 +270,37 @@ class TmdbClient:
     async def async_load(self) -> None:
         """Read the three cache files. A file that cannot be read, or an entry in it that does not
         have the shape this integration writes, is dropped and fetched again later."""
-        posters = await self._load(self._store)
+        posters = await self._load(self._store, "posters")
         self._cache = {
             k: v for k, v in posters.items()
             if isinstance(k, str) and _POSTER_KEY.match(k) and isinstance(v, str) and (v == "" or image_path(v))
         }
-        details = await self._load(self._details_store)
+        details = await self._load(self._details_store, "details")
         self._details = {k: v for k, v in details.items() if isinstance(k, str) and _DETAILS_KEY.match(k) and valid_details(v)}
-        profiles = await self._load(self._profile_store)
+        profiles = await self._load(self._profile_store, "profiles")
         self._profiles = {k: v for k, v in profiles.items() if isinstance(k, str) and _PROFILE_KEY.match(k) and valid_profile(v)}
         dropped = (len(posters) - len(self._cache)) + (len(details) - len(self._details)) + (len(profiles) - len(self._profiles))
         if dropped:
             LOGGER.warning("%d unreadable entries were dropped from the TMDB cache; they are fetched again", dropped)
+        for kind in list(self._dirty):
+            self._save_later(kind)  # a cache taken over from the shared file: write it under this account's name
+
+    async def _load(self, store: Store, kind: str) -> dict[str, Any]:
+        data = await self._read(store)
+        if data is None and store.key != _LEGACY_STORE[kind]:
+            # no file of this account's own yet: start from the one all accounts shared before 0.14.0
+            data = await self._read(Store(self._hass, _STORE_VERSION, _LEGACY_STORE[kind]))
+            if data:
+                self._dirty.add(kind)  # written under the account's own name on the next save
+        return data if isinstance(data, dict) else {}
 
     @staticmethod
-    async def _load(store: Store) -> dict[str, Any]:
+    async def _read(store: Store) -> Any:
         try:
-            data = await store.async_load()
+            return await store.async_load()
         except Exception as err:  # noqa: BLE001 - a broken cache file must never stop the integration
             LOGGER.warning("The TMDB cache file %s could not be read (%s); starting with an empty one", store.key, _reason(err))
             return {}
-        return data if isinstance(data, dict) else {}
 
     def poster_url(self, tmdb_id: int | None) -> str | None:
         path = self._cache.get(str(tmdb_id)) if tmdb_id is not None else None
@@ -286,8 +339,7 @@ class TmdbClient:
             self._cache[str(tmdb_id)] = image_path(body.get("poster_path")) or ""
             changed = True
         if changed:
-            self._dirty.add("posters")
-            self._store.async_delay_save(lambda: self._cache, 10)
+            self._save_later("posters")
 
     async def async_details(self, show_ids: list[int], movie_ids: list[int]) -> dict[str, dict[str, Any]]:
         """Episodes aired and runtimes for `tv:<id>` / `movie:<id>`, cached on disk.
@@ -342,9 +394,10 @@ class TmdbClient:
                 self._succeeded(key)
                 self._details[key] = {**(info or {}), "day": today.isoformat()}
 
+            before = dict(self._details)
             await asyncio.gather(*(fetch(key, path) for key, path in todo))
-            self._dirty.add("details")
-            self._details_store.async_delay_save(lambda: self._details, 10)
+            if self._details != before:
+                self._save_later("details")
 
         return {
             key: {k: v for k, v in self._details[key].items() if k in ("episodes", "runtime") and v is not None}
@@ -352,7 +405,21 @@ class TmdbClient:
             if key in self._details
         }
 
-    async def async_profiles(self, wanted: list[tuple[str, int]]) -> dict[str, dict[str, Any]]:
+    def _prune_profiles(self, wanted: list[tuple[str, int]], today: date) -> None:
+        """Once a day: drop profiles not asked for any more and not refreshed for _PROFILE_KEEP_DAYS."""
+        if self._pruned_on == today:
+            return
+        self._pruned_on = today
+        keep = {f"{kind}:{i}" for kind, i in wanted}
+        cutoff = (today - timedelta(days=_PROFILE_KEEP_DAYS)).isoformat()
+        old = [k for k, v in self._profiles.items() if k not in keep and str(v.get("day", "")) < cutoff]
+        if old:
+            for key in old:
+                del self._profiles[key]
+            self.profiles_version += 1
+            self._save_later("profiles")
+
+    async def async_profiles(self, wanted: list[tuple[str, int]], prune: bool = True) -> dict[str, dict[str, Any]]:
         """Credits, genres, countries and years for `(kind, tmdb id)` pairs, cached on disk.
 
         `kind` is `movie` or `show`; results are keyed `movie:<id>` / `show:<id>`. Whatever is
@@ -412,9 +479,13 @@ class TmdbClient:
                 self._succeeded(f"{kind}:{tmdb_id}")
                 self._profiles[key] = {**profile, "v": _PROFILE_VERSION, "day": today.isoformat()}
 
+            before = dict(self._profiles)
             await asyncio.gather(*(fetch(*t) for t in todo))
-            self._dirty.add("profiles")
-            self._profile_store.async_delay_save(lambda: self._profiles, 10)
+            if self._profiles != before:
+                self.profiles_version += 1
+                self._save_later("profiles")
+        if prune:  # only with the full list of what is wanted (the history read); else a later refresh does it
+            self._prune_profiles(wanted, today)
 
         return {
             f"{kind}:{i}": self._profiles[f"{kind}:{i}"]

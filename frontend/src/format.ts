@@ -15,11 +15,39 @@ export function isUsable(state?: HassEntity): state is HassEntity {
   return !!state && state.state !== "unavailable" && state.state !== "unknown";
 }
 
+// Intl formatters are slow to build (the year heatmap needed ~400 a render): made once per language
+// and options, then reused. The caches stay tiny: a handful of languages times a handful of options.
+const numberFormats = new Map<string, Intl.NumberFormat>();
+const dateFormats = new Map<string, Intl.DateTimeFormat>();
+const regionNames = new Map<string, Intl.DisplayNames>();
+
 export function fmtNumber(n: number, lang = "en", maxFractionDigits = 0): string {
   try {
-    return new Intl.NumberFormat(lang, { maximumFractionDigits: maxFractionDigits }).format(n);
+    const key = `${lang}|${maxFractionDigits}`;
+    let format = numberFormats.get(key);
+    if (!format) numberFormats.set(key, (format = new Intl.NumberFormat(lang, { maximumFractionDigits: maxFractionDigits })));
+    return format.format(n);
   } catch {
     return String(Math.round(n));
+  }
+}
+
+/** A date formatter for `lang` with these options, built once. */
+export function dateFormat(lang: string, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  const key = `${lang}|${JSON.stringify(options)}`;
+  let format = dateFormats.get(key);
+  if (!format) dateFormats.set(key, (format = new Intl.DateTimeFormat(lang, options)));
+  return format;
+}
+
+/** A country's name in `lang` (undefined when the browser doesn't know the code), built once per language. */
+export function regionName(lang: string, code: string): string | undefined {
+  try {
+    let names = regionNames.get(lang);
+    if (!names) regionNames.set(lang, (names = new Intl.DisplayNames([lang], { type: "region" })));
+    return names.of(code.toUpperCase());
+  } catch {
+    return undefined;
   }
 }
 
@@ -256,7 +284,7 @@ export function funStatText(
 
 /** Day number (days since epoch) of an instant in a given time zone. */
 export function localDayIndex(date: Date, timeZone?: string): number {
-  const parts = new Intl.DateTimeFormat("en-CA", {
+  const parts = dateFormat("en-CA", {
     timeZone,
     year: "numeric",
     month: "2-digit",
@@ -294,7 +322,7 @@ export function streakDots(opts: {
   const today = localDayIndex(now, timeZone);
   const last = lastWatchedIso ? new Date(lastWatchedIso) : undefined;
   const lastIdx = last && !isNaN(last.getTime()) ? localDayIndex(last, timeZone) : undefined;
-  const label = new Intl.DateTimeFormat(lang, { weekday: "narrow", timeZone: "UTC" });
+  const label = dateFormat(lang, { weekday: "narrow", timeZone: "UTC" });
 
   const days: StreakDay[] = [];
   for (let i = 6; i >= 0; i--) {
@@ -314,14 +342,14 @@ export function streakDots(opts: {
 
 /** `YYYY-MM-DD` of an instant in a time zone (undefined = the browser's). */
 export function isoDay(date: Date, timeZone?: string): string {
-  const parts = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(date);
+  const parts = dateFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(date);
   const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
   return `${get("year")}-${get("month")}-${get("day")}`;
 }
 
 /** Weekday name of a plain `YYYY-MM-DD` date, in the user's language. */
 export function weekdayName(iso: string, lang: string, style: "narrow" | "short" | "long"): string {
-  return new Intl.DateTimeFormat(lang, { weekday: style, timeZone: "UTC" }).format(new Date(`${iso}T00:00:00Z`));
+  return dateFormat(lang, { weekday: style, timeZone: "UTC" }).format(new Date(`${iso}T00:00:00Z`));
 }
 
 /** Clock time of an instant, in the user's time zone and 12/24 h preference ("08:00" / "8:00 AM"). */
@@ -329,7 +357,7 @@ export function timeOfDay(iso: string, lang: string, timeZone?: string, hour12?:
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return undefined;
   try {
-    return new Intl.DateTimeFormat(lang, { hour: "numeric", minute: "2-digit", timeZone, hour12 }).format(date);
+    return dateFormat(lang, { hour: "numeric", minute: "2-digit", timeZone, hour12 }).format(date);
   } catch {
     return undefined;
   }

@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import asyncio
 import json
+from time import monotonic
 import re
-from collections import OrderedDict
+from collections import OrderedDict, deque
 from typing import Any
 from urllib.parse import quote
 
@@ -17,6 +18,8 @@ from .const import (
     ETAG_CACHE_SIZE,
     HISTORY_MAX_PAGES,
     LOGGER,
+    PAGE_BUDGET,
+    PAGE_WINDOW_SECONDS,
     MAX_PAGES,
     MAX_RESPONSE_BYTES,
     REQUEST_TIMEOUT,
@@ -138,6 +141,11 @@ def _clean_item(item: dict[str, Any]) -> dict[str, Any]:
             del out[key]
     if "ids" in out:
         out["ids"] = _scalar_ids(out["ids"])
+    progress = out.get("progress")
+    if "progress" in out and not isinstance(progress, dict):
+        del out["progress"]  # read as a block of fields everywhere: a number or a list here would break setup
+    elif isinstance(progress, dict) and "last_watched" in progress and not isinstance(progress["last_watched"], dict):
+        out["progress"] = {k: v for k, v in progress.items() if k != "last_watched"}
     show = out.get("show")
     if "show" in out and not isinstance(show, dict):
         del out["show"]
@@ -159,6 +167,8 @@ class RefractApiClient:
         self._api_key = api_key
         # The newest few answers only: a calendar request for every date range would otherwise pile up
         self._etag_cache: OrderedDict[tuple, tuple[str, Any]] = OrderedDict()
+        self._cut_logged: set[str] = set()
+        self._page_times: deque[float] = deque()
 
     # ------------------------------------------------------------------ core
     async def _request(
@@ -194,13 +204,17 @@ class RefractApiClient:
         for attempt in range(1, attempts + 1):
             try:
                 async with asyncio.timeout(REQUEST_TIMEOUT):
+                    # No redirects: the key goes to getrefract.app and nowhere else, and an answer from
+                    # another host is never read as Refract's
                     async with self._session.request(
-                        method, f"{API_BASE}{path}", params=params, json=json, headers=hdrs
+                        method, f"{API_BASE}{path}", params=params, json=json, headers=hdrs, allow_redirects=False
                     ) as resp:
                         if resp.status == 304 and cached:
                             return cached[1]
                         if resp.status == 204:
                             return None
+                        if 300 <= resp.status < 400:
+                            raise RefractRequestError(resp.status, "redirect", "Refract answered with a redirect, which is not followed")
                         if resp.status < 400:
                             data = await _read_json(resp, MAX_RESPONSE_BYTES)
                             etag = resp.headers.get("ETag")
@@ -246,6 +260,20 @@ class RefractApiClient:
             raise RefractRateLimitError(int(retry) if retry.isdigit() else None)
         raise RefractRequestError(resp.status, code, detail)
 
+    async def _page_slot(self) -> None:
+        """Wait, when needed, so no more than PAGE_BUDGET list pages go out in any PAGE_WINDOW_SECONDS.
+
+        Small accounts never wait; a big library with a long history is spread over a little more than
+        a minute instead of running into Refract's 120 requests a minute (and its Retry-After).
+        """
+        now = monotonic()
+        while self._page_times and now - self._page_times[0] >= PAGE_WINDOW_SECONDS:
+            self._page_times.popleft()
+        if len(self._page_times) >= PAGE_BUDGET:
+            await asyncio.sleep(PAGE_WINDOW_SECONDS - (now - self._page_times[0]))
+            self._page_times.popleft()
+        self._page_times.append(monotonic())
+
     async def _paginate(
         self,
         path: str,
@@ -253,11 +281,14 @@ class RefractApiClient:
         page_size: int = 200,
         max_pages: int = MAX_PAGES,
     ) -> list[dict]:
+        """Every page of a list. All lists share one budget of pages a minute (see _page_slot), so a
+        refresh of a big library and a long history together stays inside Refract's 120 requests."""
         query = dict(params or {})
         query["limit"] = page_size
         items: list[dict] = []
         seen: set[str] = set()
         for _ in range(max_pages):
+            await self._page_slot()
             page = _as_dict(await self._request("GET", path, params=query), "a list")
             data = page.get("data")
             if data is None:
@@ -270,6 +301,12 @@ class RefractApiClient:
                 break
             seen.add(cursor)
             query["cursor"] = cursor
+        else:
+            if path not in self._cut_logged:
+                self._cut_logged.add(path)
+                LOGGER.warning(
+                    "Refract's %s has more than %d pages; only the first %d are read", path, max_pages, max_pages
+                )
         return items
 
     # ----------------------------------------------------------------- reads

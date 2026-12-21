@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Conectar Refract",
-        "description": "En la aplicación de Refract abre «Settings > Connections > Personal keys», crea una clave personal y pégala aquí. Activa los permisos que quieras que use Home Assistant.",
+        "description": "En Refract (en la web, getrefract.app, o en la aplicación) abre «Settings > Connections > Personal keys», crea una clave personal y pégala aquí. Activa los permisos que quieras que use Home Assistant.",
         "data": {
           "api_key": "Clave de API"
         }
@@ -11,6 +11,13 @@
       "reauth_confirm": {
         "title": "Volver a autenticar Refract",
         "description": "Tu clave fue rechazada o revocada. Pega una nueva de la misma cuenta.",
+        "data": {
+          "api_key": "Clave de API"
+        }
+      },
+      "reconfigure": {
+        "title": "Cambiar la clave de la API de Refract",
+        "description": "Pega una clave nueva para la misma cuenta de Refract. Créala en Refract, en «Settings > Connections > Personal keys».",
         "data": {
           "api_key": "Clave de API"
         }
@@ -27,7 +34,8 @@
     "abort": {
       "already_configured": "Esta cuenta de Refract ya está configurada.",
       "reauth_successful": "Reautenticación correcta.",
-      "wrong_account": "Esa clave pertenece a otra cuenta de Refract."
+      "wrong_account": "Esa clave pertenece a otra cuenta de Refract.",
+      "reconfigure_successful": "La clave nueva se ha guardado."
     }
   },
   "options": {
@@ -42,8 +50,8 @@
           "remove_tmdb_key": "Quitar la clave de TMDB guardada"
         },
         "data_description": {
-          "scan_interval": "Con qué frecuencia se comprueban cambios en Refract.",
-          "fetch_history": "Necesario para «Últimos 7 días», «Promedio semanal» y «Resumen mensual». El historial se actualiza cada hora y puede requerir muchas solicitudes en bibliotecas grandes.",
+          "scan_interval": "Cada cuánto se vuelve a leer todo por completo. Los cambios hechos en Refract se recogen de todos modos en uno o dos minutos.",
+          "fetch_history": "Necesario para «Últimos 7 días», «Promedio semanal», «Resumen mensual» y «Últimos 12 meses». El historial se vuelve a leer cada hora, y en menos de 10 minutos tras marcar algo como visto. En bibliotecas grandes pueden ser muchas peticiones.",
           "tmdb_api_key": "Una clave de API v3 de TMDB o un token de acceso de lectura v4. La clave guardada no se muestra aquí: deja el campo vacío para conservarla.",
           "remove_tmdb_key": "Desactiva los pósteres y las secciones que necesitan TMDB."
         }
@@ -232,7 +240,7 @@
   },
   "issues": {
     "tmdb_key_rejected": {
-      "title": "TMDB rechazó tu clave de API",
+      "title": "TMDB rechazó la clave de la API ({account})",
       "fix_flow": {
         "step": {
           "confirm": {
@@ -250,8 +258,37 @@
       }
     },
     "missing_permissions": {
-      "title": "Tu clave de Refract no puede leer nada",
-      "description": "Refract rechazó esta clave tanto para la biblioteca como para el historial de visionado, así que no hay nada que mostrar. En la aplicación de Refract abre «Settings > Connections > Personal keys» y activa para esta clave los permisos de biblioteca e historial (o crea una clave nueva). Este aviso desaparece cuando la clave pueda leerlos."
+      "title": "Tu clave de Refract no puede leer nada ({account})",
+      "description": "Refract rechazó esta clave tanto para la biblioteca como para el historial de visionado, así que no hay nada que mostrar. En Refract (en la web o en la aplicación) abre «Settings > Connections > Personal keys» y activa los permisos de biblioteca e historial para esta clave. Las entidades aparecerán solas en algo más de una hora (con la siguiente actualización), o enseguida si recargas la integración. Para usar una clave nueva, elige «Reconfigurar» en la integración."
+    }
+  },
+  "exceptions": {
+    "unknown_account": {
+      "message": "No hay ninguna cuenta de Refract cargada con ese config_entry_id."
+    },
+    "several_accounts": {
+      "message": "Hay más de una cuenta de Refract configurada: indica cuál con config_entry_id."
+    },
+    "no_account": {
+      "message": "No hay ninguna cuenta de Refract cargada."
+    },
+    "not_found": {
+      "message": "Refract no tiene ningún título con el id de {id_type} {value}."
+    },
+    "missing_id": {
+      "message": "Indica refract_id, tmdb_id, imdb_id o tvdb_id."
+    },
+    "missing_permission": {
+      "message": "Tu clave de la API de Refract no tiene el permiso que necesita esta acción. En Refract abre «Settings > Connections > Personal keys» y activa el permiso de escritura correspondiente para esta clave."
+    },
+    "refract_error": {
+      "message": "Refract: {error}"
+    },
+    "not_on_watchlist": {
+      "message": "{count} de los elementos no están en esta lista de pendientes."
+    },
+    "watchlist_permission": {
+      "message": "Tu clave de la API de Refract necesita el permiso «Add, remove and move titles in your library». En Refract abre «Settings > Connections > Personal keys» para activarlo."
     }
   }
 }

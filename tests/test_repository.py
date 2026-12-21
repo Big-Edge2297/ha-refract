@@ -106,3 +106,21 @@ def test_the_integration_needs_no_packages_of_its_own():
 
     manifest = json.loads((ROOT / "custom_components" / "refract" / "manifest.json").read_text())
     assert manifest["requirements"] == []
+
+
+def test_the_card_and_the_integration_have_the_same_version():
+    """The card's own files (the editor, the flag font) are cache-busted with the card's version, the card
+    itself with the integration's: browsers keep them for a month, so the two must move together."""
+    import json
+    from pathlib import Path
+
+    root = Path(__file__).parents[1]
+    manifest = json.loads((root / "custom_components" / "refract" / "manifest.json").read_text())["version"]
+    package = json.loads((root / "frontend" / "package.json").read_text())["version"]
+    assert manifest == package, f"manifest.json {manifest} vs frontend/package.json {package}"
+
+
+def test_the_build_check_also_catches_files_never_committed():
+    text = (Path(__file__).parents[1] / ".github" / "workflows" / "frontend.yml").read_text()
+    assert 'git status --porcelain custom_components/refract/www/' in text
+    assert "git diff --exit-code custom_components/refract/www/" not in text

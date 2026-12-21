@@ -110,7 +110,7 @@ The Refract API doesn't say which actors, directors, genres or countries you wat
 
 ![The year heatmap on a wide card and on a phone](year-heatmap.png)
 
-The *Year heatmap* is a calendar of the last 12 months, like the activity graph on GitHub. Each square is a day and each column a week (Monday to Sunday), from the oldest week on the left to this week on the right. A darker square is a day with more episodes and movies, scaled to your busiest day. Point at a square to see the day and the count. Under it are the items watched, the days you watched something and your best streak in those 12 months.
+The *Year heatmap* (titled *Last 12 months* on the card) is a calendar of the last 12 months, like the activity graph on GitHub. Each square is a day and each column a week (Monday to Sunday), from the oldest week on the left to this week on the right. A darker square is a day with more episodes and movies, scaled to your busiest day. Point at a square to see the day and the count. Under it are the items watched, the days you watched something and your best streak in those 12 months.
 
 On a narrow card, such as a phone, the squares keep a readable size and the calendar scrolls sideways. It starts at the latest weeks, so you scroll back to see the earlier months. A wide card shows the whole year at once.
 
@@ -298,7 +298,7 @@ entities:
   stats_streak_current_days: sensor.my_streak
 ```
 
-The keys are `library_total`, `completed`, `in_progress`, `watchlist`, `up_to_date`, `movies`, `tv_shows`, `anime`, `last_watched`, `shows_waiting`, `next_up`, `catch_up`, `last_7_days`, `average_per_week`, `airing_this_week`, `top_picks`, `monthly_wrap`, `stats_watch_time_total_minutes`, `stats_watch_time_shows_minutes`, `stats_watch_time_movies_minutes`, `stats_watch_time_anime_minutes`, `stats_shows_episodes_watched`, `stats_anime_episodes_watched`, `stats_movies_watched`, `stats_streak_current_days` and `stats_streak_longest_days`.
+The keys are `library_total`, `completed`, `in_progress`, `watchlist`, `up_to_date`, `movies`, `tv_shows`, `anime`, `last_watched`, `shows_waiting`, `next_up`, `username`, `catch_up`, `last_7_days`, `average_per_week`, `airing_this_week`, `top_picks`, `monthly_wrap`, `still_to_finish`, `stats_anime_episodes_watched`, `stats_anime_titles`, `stats_games_played`, `stats_games_play_minutes`, `stats_movies_watched`, `stats_shows_episodes_watched`, `stats_shows_titles`, `stats_streak_current_days`, `stats_streak_longest_days`, `stats_watch_time_anime_minutes`, `stats_watch_time_movies_minutes`, `stats_watch_time_shows_minutes`, `stats_watch_time_total_minutes`.
 
 ### Several accounts
 
@@ -311,7 +311,7 @@ Add one card per account and pick an entity from each.
 - **Air times** follow your Home Assistant time zone and 12/24 hour setting. The day chip uses the day Refract reports, so for a show airing late in the evening it can differ from your local day if your Home Assistant time zone differs from the one in your Refract profile.
 - **Months in the durations** are average months of 30.4375 days (365.25 ÷ 12), the same month the fun stat counts, so 8mo 23d and "about 8.8 months" agree. 266 days is 8mo 23d, not 8mo 26d. There is no years part: 14 months stay 14mo. Under a month the time reads like 26d 5h.
 - **Last 7 days** counts the days Refract has on record. Episodes watched with no date recorded can't appear in it. The busiest day is the day with the most episodes and movies in those seven days (the latest day wins a tie).
-- **Watch history is refreshed hourly**, and within 10 minutes after you mark something watched (in Home Assistant or in Refract). Turn it off in the integration options if you don't want the extra requests; the two sections that need it then disappear.
+- **Watch history is refreshed hourly**, and within 10 minutes after you mark something watched (in Home Assistant or in Refract). Turn it off in the integration options if you don't want the extra requests; *Last 7 days*, *Average per week*, the *Monthly wrap* and *Last 12 months* then disappear.
 - **Next up** is the first show in Refract's up-next list that still has an aired episode to watch. Refract can keep a show you have fully watched in that list, for instance while it waits for a new season, and those are skipped, so *Shows waiting* counts only shows with episodes waiting.
 - **The catch-up backlog** counts aired episodes you haven't watched across every show you're watching, including the one shown as next up. The time is an estimate from your average episode length.
 - **The library** lists every status that has at least one title, taken from the `by_status` attribute of the library total sensor. Statuses are named as in the Refract app (Watched, Up to Date, Watching, Plan to Watch, On Hold, Dropped) and ordered the same way; any other status Refract adds follows with a readable name, and "paused" counts as on hold. Percentages in the list are each status's share of the titles listed. If the `by_status` attribute is missing, for example with an older integration version, the card shows the four main statuses plus **Other**, the difference between your library total and their sum, so the bar always adds up. The app's *Rewatched* line isn't shown, because the integration doesn't have that number yet.
@@ -342,7 +342,7 @@ The card follows your Home Assistant theme. These optional theme variables overr
 
 | Variable | Used for |
 |---|---|
-| `--refract-color-movies`, `--refract-color-shows`, `--refract-color-anime` | Category colors |
+| `--refract-color-movies`, `--refract-color-shows`, `--refract-color-anime`, `--refract-color-games` | Category colors |
 | `--refract-color-accent` | Progress, streak, next up |
 | `--refract-color-completed`, `--refract-color-up-to-date`, `--refract-color-in-progress`, `--refract-color-watchlist`, `--refract-color-on-hold`, `--refract-color-dropped` | Library colors for Watched, Up to Date, Watching, Plan to Watch, On Hold and Dropped. The defaults match the Refract app |
 | `--refract-tile-background` | Summary tiles |
@@ -374,7 +374,7 @@ npm install
 npm run typecheck   # TypeScript
 npm test            # unit and DOM tests
 npm run build       # writes ../custom_components/refract/www/refract-stats-card.js
-npm run demo        # preview with sample data at http://localhost:5173
+npm run demo        # preview with sample data at http://127.0.0.1:5173
 npm run docs:screenshot   # redraws ../docs/dashboard-card.png from the demo (needs Playwright, see below)
 npm run check:visual      # checks the layout at a few widths and display scalings (needs Playwright)
 ```
@@ -383,11 +383,11 @@ npm run check:visual      # checks the layout at a few widths and display scalin
 
 The demo page has a theme switch, a width slider, a posters switch and options for layout and duration format. It replaces Home Assistant's own elements with simple stand-ins, so fonts and icons look slightly different from the real thing.
 
-After changing anything in `frontend/src`, run `npm run build` and commit the updated file in `www/`. CI fails if it doesn't match the source. The card version is the `version` in `frontend/package.json`; the browser cache is busted by the integration's own version, so bump `manifest.json` for each release.
+After changing anything in `frontend/src`, run `npm run build` and commit the updated files in `www/` (the card, `refract-card-editor.js`, which is only loaded when a card is edited, and `flags.woff2`, the flag font, only loaded when a flag is drawn). CI fails if it doesn't match the source. Browsers keep these files for a month: the card is fetched anew by the integration's version (`manifest.json`), the editor and the font by the card's (`frontend/package.json`). Bump both together for each release; a test checks they are the same.
 
 ### Translations
 
-All text is in `frontend/src/localize.ts`. To add a language, add a dictionary keyed by the two-letter language code and register it in `dictionaries`. Missing keys fall back to English.
+The English texts are in `frontend/src/localize.ts`, the other languages in `frontend/src/translations/<lang>.ts`. See [Translations](translations.md) for how to change a text or add a language. Missing keys fall back to English.
 
 ## License
 

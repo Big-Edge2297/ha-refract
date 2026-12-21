@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Conectar o Refract",
-        "description": "No aplicativo Refract, abra «Settings > Connections > Personal keys», crie uma chave pessoal e cole-a aqui. Ative as permissões que o Home Assistant deve usar.",
+        "description": "No Refract (na web, em getrefract.app, ou no aplicativo), abra “Settings > Connections > Personal keys”, crie uma chave pessoal e cole-a aqui. Ative as permissões que o Home Assistant deve usar.",
         "data": {
           "api_key": "Chave de API"
         }
@@ -14,12 +14,19 @@
         "data": {
           "api_key": "Chave de API"
         }
+      },
+      "reconfigure": {
+        "title": "Alterar a chave da API do Refract",
+        "description": "Cole uma nova chave para a mesma conta do Refract. Crie-a no Refract, em “Settings > Connections > Personal keys”.",
+        "data": {
+          "api_key": "Chave de API"
+        }
       }
     },
     "error": {
       "invalid_auth": "Essa chave foi rejeitada. Verifique se foi copiada por completo.",
       "invalid_key_format": "As chaves do Refract começam com rfk_.",
-      "missing_profile_scope": "A chave precisa da permissão «See your public profile».",
+      "missing_profile_scope": "A chave precisa da permissão “See your public profile”.",
       "cannot_connect": "Não foi possível acessar o Refract.",
       "unknown": "Erro inesperado, consulte o registro.",
       "invalid_response": "O Refract enviou uma resposta que esta integração não consegue ler."
@@ -27,23 +34,24 @@
     "abort": {
       "already_configured": "Esta conta do Refract já está configurada.",
       "reauth_successful": "Reautenticação concluída com sucesso.",
-      "wrong_account": "Essa chave pertence a outra conta do Refract."
+      "wrong_account": "Essa chave pertence a outra conta do Refract.",
+      "reconfigure_successful": "A nova chave foi salva."
     }
   },
   "options": {
     "step": {
       "init": {
         "title": "Opções do Refract",
-        "description": "Os pôsteres e a seção «Mais vistos» são opcionais. Eles precisam da sua própria chave de API do TMDB, gratuita, e são carregados dos servidores do TMDB.",
+        "description": "Os pôsteres e a seção “Mais vistos” são opcionais. Eles precisam da sua própria chave de API do TMDB, gratuita, e são carregados dos servidores do TMDB.",
         "data": {
           "scan_interval": "Intervalo de atualização (minutos)",
           "fetch_history": "Buscar o histórico de visualização (gráficos semanais e resumo mensal)",
-          "tmdb_api_key": "Chave de API do TMDB (opcional, para pôsteres e «Mais vistos»)",
+          "tmdb_api_key": "Chave de API do TMDB (opcional, para pôsteres e “Mais vistos”)",
           "remove_tmdb_key": "Remover a chave do TMDB salva"
         },
         "data_description": {
-          "scan_interval": "Com que frequência o Refract é verificado em busca de mudanças.",
-          "fetch_history": "Necessário para «Últimos 7 dias», «Média por semana» e «Resumo mensal». O histórico é atualizado a cada hora e pode gerar muitas requisições em bibliotecas grandes.",
+          "scan_interval": "Com que frequência tudo é lido de novo por completo. As mudanças feitas no Refract chegam de qualquer forma em um ou dois minutos.",
+          "fetch_history": "Necessário para “Últimos 7 dias”, “Média por semana”, “Resumo mensal” e “Últimos 12 meses”. O histórico é lido de novo a cada hora e em até 10 minutos depois que algo é marcado como assistido. Em bibliotecas grandes podem ser muitas requisições.",
           "tmdb_api_key": "Uma chave de API v3 do TMDB ou um token de acesso de leitura v4. A chave salva não é mostrada aqui: deixe o campo vazio para mantê-la.",
           "remove_tmdb_key": "Desativa os pôsteres e as seções que precisam do TMDB."
         }
@@ -232,12 +240,12 @@
   },
   "issues": {
     "tmdb_key_rejected": {
-      "title": "O TMDB rejeitou sua chave de API",
+      "title": "O TMDB recusou a chave da API ({account})",
       "fix_flow": {
         "step": {
           "confirm": {
             "title": "Atualizar sua chave de API do TMDB",
-            "description": "O TMDB rejeitou a chave de API, por isso os pôsteres, «Mais vistos» e os gêneros e pôsteres do resumo mensal estão desativados. Informe uma nova chave de API do TMDB (uma chave v3 ou um token de acesso de leitura v4) ou deixe o campo vazio para desativá-los. Você pode obter uma chave gratuita em {tmdb_url}.",
+            "description": "O TMDB rejeitou a chave de API, por isso os pôsteres, “Mais vistos” e os gêneros e pôsteres do resumo mensal estão desativados. Informe uma nova chave de API do TMDB (uma chave v3 ou um token de acesso de leitura v4) ou deixe o campo vazio para desativá-los. Você pode obter uma chave gratuita em {tmdb_url}.",
             "data": {
               "tmdb_api_key": "Chave de API do TMDB"
             }
@@ -250,8 +258,37 @@
       }
     },
     "missing_permissions": {
-      "title": "Sua chave do Refract não consegue ler nada",
-      "description": "O Refract recusou esta chave tanto para a biblioteca quanto para o histórico de visualização, então não há nada para mostrar. No aplicativo Refract, abra «Settings > Connections > Personal keys» e ative para esta chave as permissões de biblioteca e histórico (ou crie uma chave nova). Este aviso desaparece quando a chave conseguir lê-los."
+      "title": "Sua chave do Refract não consegue ler nada ({account})",
+      "description": "O Refract recusou esta chave tanto para a biblioteca quanto para o histórico de visualização, então não há nada para mostrar. No Refract (na web ou no aplicativo), abra “Settings > Connections > Personal keys” e ative as permissões de biblioteca e histórico para esta chave. As entidades aparecem sozinhas cerca de uma hora depois (na próxima atualização), ou na hora se você recarregar a integração. Para usar uma nova chave, escolha “Reconfigurar” na integração."
+    }
+  },
+  "exceptions": {
+    "unknown_account": {
+      "message": "Não há nenhuma conta do Refract carregada com esse config_entry_id."
+    },
+    "several_accounts": {
+      "message": "Há mais de uma conta do Refract configurada: indique qual com config_entry_id."
+    },
+    "no_account": {
+      "message": "Nenhuma conta do Refract está carregada."
+    },
+    "not_found": {
+      "message": "O Refract não tem nenhum título com o id {id_type} {value}."
+    },
+    "missing_id": {
+      "message": "Informe refract_id, tmdb_id, imdb_id ou tvdb_id."
+    },
+    "missing_permission": {
+      "message": "Sua chave da API do Refract não tem a permissão de que esta ação precisa. No Refract, abra “Settings > Connections > Personal keys” e ative para esta chave a permissão de escrita correspondente."
+    },
+    "refract_error": {
+      "message": "Refract: {error}"
+    },
+    "not_on_watchlist": {
+      "message": "{count} dos itens não estão nesta lista para assistir."
+    },
+    "watchlist_permission": {
+      "message": "Sua chave da API do Refract precisa da permissão “Add, remove and move titles in your library”. No Refract, abra “Settings > Connections > Personal keys” para ativá-la."
     }
   }
 }
