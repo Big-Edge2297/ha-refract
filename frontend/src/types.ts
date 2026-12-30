@@ -77,6 +77,8 @@ export const SECTION_IDS = [
   "next_up",
   "catchup",
   "airing",
+  "upcoming_movies",
+  "upcoming_games",
 ] as const;
 export type SectionId = (typeof SECTION_IDS)[number];
 
@@ -146,6 +148,8 @@ export interface RefractCardConfig {
   queue_length?: number;
   /** Rows listed in "Airing this week". */
   airing_length?: number;
+  /** Rows listed in "Upcoming movies" and "Upcoming games". */
+  upcoming_length?: number;
   /** Order of the sections below the header. Sections left out follow in their default order. */
   section_order?: SectionId[];
   show_hero?: boolean;
@@ -167,6 +171,8 @@ export interface RefractCardConfig {
   show_next_up?: boolean;
   show_catchup?: boolean;
   show_airing?: boolean;
+  show_upcoming_movies?: boolean;
+  show_upcoming_games?: boolean;
   /** Tiles of the "Most watched" section, in order. */
   top_picks_items?: PickKind[];
   /** Poster images (needs a TMDB key in the integration options). */
@@ -199,6 +205,7 @@ export const DEFAULT_CONFIG = {
   fun_stat_mode: "rotate",
   queue_length: 5,
   airing_length: 5,
+  upcoming_length: 5,
   show_hero: true,
   show_watch_time: true,
   show_library: true,
@@ -215,6 +222,8 @@ export const DEFAULT_CONFIG = {
   show_next_up: true,
   show_catchup: true,
   show_airing: true,
+  show_upcoming_movies: true,
+  show_upcoming_games: true,
   top_picks_items: [...PICK_KINDS] as PickKind[],
   show_posters: true,
   show_actions: false,

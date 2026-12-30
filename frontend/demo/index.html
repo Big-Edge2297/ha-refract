@@ -122,6 +122,18 @@
     window.__demoArt[name] = decodeURIComponent(uri.slice("data:image/svg+xml,".length));
     return `https://image.tmdb.org/t/p/w185/${name}.jpg`;
   };
+  // Steam covers of upcoming games get Steam-shaped addresses (the card only shows those for games)
+  const steamStand = (appid, uri) => {
+    window.__demoArt[`steam_${appid}`] = decodeURIComponent(uri.slice("data:image/svg+xml,".length));
+    return `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${appid}/library_600x900.jpg`;
+  };
+  const upcomingArt = {
+    orbit: stand("demo_orbit", poster("#3a5a8a", "#101a2e", "The Long Orbit")),
+    north: stand("demo_north", poster("#3f6b55", "#13241c", "Northline")),
+    starfall: steamStand(900001, poster("#8a3a6a", "#2a0f22", "Starfall")),
+    hollow: steamStand(900003, poster("#7a6a3a", "#2a2410", "Hollow Crown")),
+    tide: steamStand(900004, poster("#2f6a6e", "#0e2224", "Tidebound")),
+  };
   const faces = { actor: stand("demo_actor", portrait("#8a6a4a", "#2f2418")), director: stand("demo_director", portrait("#4a6a7a", "#16222a")), writer: stand("demo_writer", portrait("#6a4a7a", "#241630")) };
   const art = { Westworld: stand("demo_westworld", poster("#8a6a4a", "#2f2418", "Westworld")), "The Bear": stand("demo_thebear", poster("#b5483a", "#3a1712", "The Bear")), Silo: stand("demo_silo", poster("#4a6a7a", "#16222a", "Silo")), Lupin: stand("demo_lupin", poster("#2f5d62", "#0f1f26", "Lupin")) };
   const days7 = [[3, 0], [0, 0], [2, 1], [4, 0], [1, 1], [0, 1], [2, 0]].map(([ep, mv], i) => ({ date: day(i - 6), episodes: ep, movies: mv }));
@@ -142,6 +154,19 @@
       e("last_7_days", 13, { days: days7, episodes: 12, movies: 3, busiest_day: { date: day(-3), count: 4 } }),
       e("average_per_week", 9.4, { items_per_week: 11.5, change_percent: 12, window_days: 28, estimated: true, weekly: [7, 9, 6, 11, 8, 10, 12, 9, 13, 10, 14, 12] }),
       e("airing_this_week", 3, { episodes: airing }),
+      // made-up titles, not real releases
+      e("upcoming_movies", 4, { movies: [
+        { title: "The Long Orbit", date: day(2), kind: "theatrical", poster: on ? upcomingArt.orbit : null, tmdb_id: 1 },
+        { title: "Glass Harbor", date: day(23), kind: "digital", poster: null, tmdb_id: 2 },
+        { title: "Northline", date: day(44), kind: "theatrical", poster: on ? upcomingArt.north : null, tmdb_id: 3 },
+        { title: "Paper Kings", date: day(65), kind: null, poster: null, tmdb_id: 4 },
+      ] }),
+      e("upcoming_games", 4, { games: [
+        { title: "Starfall Tactics", date: day(0), cover: on ? upcomingArt.starfall : null },
+        { title: "Rift Runners", date: day(8), cover: null },
+        { title: "Hollow Crown II", date: day(27), cover: on ? upcomingArt.hollow : null },
+        { title: "Tidebound", date: day(50), cover: on ? upcomingArt.tide : null },
+      ] }),
       e("monthly_wrap", 41, {
         pending: 0, firsts_ready: true,
         years: (() => {

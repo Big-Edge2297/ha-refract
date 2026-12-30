@@ -27,6 +27,8 @@ export const SECTION_CARDS: SectionCardInfo[] = [
   { section: "next_up", type: "refract-next-up-card", name: "Refract: Next up", description: "The next episode to watch, with progress and a button to mark it watched." },
   { section: "catchup", type: "refract-catch-up-card", name: "Refract: Catch-up backlog", description: "Aired episodes waiting for you, by show." },
   { section: "airing", type: "refract-airing-card", name: "Refract: Airing this week", description: "The shows airing in the next seven days." },
+  { section: "upcoming_movies", type: "refract-upcoming-movies-card", name: "Refract: Upcoming movies", description: "Movies on your watchlist that are coming out, with their release dates. Needs a TMDB API key." },
+  { section: "upcoming_games", type: "refract-upcoming-games-card", name: "Refract: Upcoming games", description: "The games you plan to play that are coming out in the next year (the next ten)." },
 ];
 
 for (const info of SECTION_CARDS) {

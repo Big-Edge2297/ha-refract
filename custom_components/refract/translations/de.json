@@ -42,16 +42,18 @@
     "step": {
       "init": {
         "title": "Refract-Optionen",
-        "description": "Poster und der Bereich „Am häufigsten gesehen“ sind optional. Sie benötigen deinen eigenen kostenlosen TMDB-API-Schlüssel und werden von den Servern von TMDB geladen.",
+        "description": "Poster sowie die Bereiche „Am häufigsten gesehen“ und „Kommende Filme“ sind optional. Sie benötigen deinen eigenen kostenlosen TMDB-API-Schlüssel und werden von den Servern von TMDB geladen.",
         "data": {
           "scan_interval": "Aktualisierungsintervall (Minuten)",
           "fetch_history": "Wiedergabeverlauf abrufen (Wochendiagramme und Monatsrückblick)",
-          "tmdb_api_key": "TMDB-API-Schlüssel (optional, für Poster und „Am häufigsten gesehen“)",
+          "steam_covers": "Spielcover von Steam",
+          "tmdb_api_key": "TMDB-API-Schlüssel (optional, für Poster, „Am häufigsten gesehen“ und „Kommende Filme“)",
           "remove_tmdb_key": "Gespeicherten TMDB-Schlüssel entfernen"
         },
         "data_description": {
           "scan_interval": "Wie oft alles vollständig neu gelesen wird. Änderungen in Refract werden ohnehin innerhalb von ein, zwei Minuten übernommen.",
           "fetch_history": "Nötig für „Letzte 7 Tage“, „Durchschnitt pro Woche“, „Monatsrückblick“ und „Letzte 12 Monate“. Der Verlauf wird stündlich neu gelesen und innerhalb von 10 Minuten, nachdem etwas als gesehen markiert wurde. Bei großen Bibliotheken können das viele Anfragen sein.",
+          "steam_covers": "Die Cover für „Kommende Spiele“ werden anhand des Titels im Steam-Shop gesucht. Spiele, die es nicht auf Steam gibt, zeigen ein Symbol. Schalte das aus, damit keine Spieletitel an Steam gesendet werden.",
           "tmdb_api_key": "Ein TMDB-v3-API-Schlüssel oder v4-Lesezugriffstoken. Der gespeicherte Schlüssel wird hier nicht angezeigt: Lass das Feld leer, um ihn zu behalten.",
           "remove_tmdb_key": "Schaltet Poster und die Bereiche aus, die TMDB benötigen."
         }

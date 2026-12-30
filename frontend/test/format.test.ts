@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { DAYS_PER_MONTH, blendedBar, blendedBarStyle, durationParts, durationText, funStatText, pace, shares, sparkPoints, streakDots, timeOfDay } from "../src/format";
+import { DAYS_PER_MONTH, blendedBar, countdown, daysBetween, blendedBarStyle, durationParts, durationText, funStatText, pace, shares, sparkPoints, streakDots, timeOfDay } from "../src/format";
 
 test("duration: 383,908 minutes is 266 d 14 h", () => {
   assert.equal(durationText(383908), "266 d 14 h");
@@ -220,4 +220,18 @@ test("spark points: left to right, highest at the top, flat in the middle", () =
   assert.equal(padded[1][0], 97);
   assert.equal(padded[0][1], 17);
   assert.equal(padded[1][1], 3);
+});
+
+test("countdowns: days, then weeks, then months, in the user's language", () => {
+  assert.equal(daysBetween("2026-12-30", "2027-01-08"), 9);
+  assert.equal(daysBetween("2026-03-28", "2026-03-30"), 2, "a clock change in between doesn't matter");
+  assert.ok(Number.isNaN(daysBetween("x", "2027-01-08")));
+  assert.equal(countdown(1, "en"), "tomorrow");
+  assert.equal(countdown(9, "en"), "in 9 days");
+  assert.equal(countdown(13, "en"), "in 13 days");
+  assert.equal(countdown(14, "en"), "in 2 weeks");
+  assert.equal(countdown(44, "en"), "in 6 weeks");
+  assert.equal(countdown(65, "en"), "in 2 months");
+  assert.equal(countdown(93, "en"), "in 3 months");
+  assert.equal(countdown(9, "de"), "in 9 Tagen");
 });

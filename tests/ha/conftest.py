@@ -12,6 +12,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
 
 from custom_components.refract.const import CONF_API_KEY, DOMAIN
+from custom_components.refract.steam import STEAM_ITEMS_URL, STEAM_SEARCH_URL
 
 from .refract_data import (
     API, EPISODES, KEY, LIBRARY, ME, MOVIES, STATS, TMDB, UP_NEXT, page, tmdb_movie, tmdb_show,
@@ -50,6 +51,13 @@ def mock_refract(mock: AiohttpClientMocker, **overrides) -> None:
     routes.update(overrides)
     for path, body in routes.items():
         mock.get(f"{API}{path}", json=body)
+    mock_steam(mock)
+
+
+def mock_steam(mock: AiohttpClientMocker, search: dict | None = None, items: dict | None = None) -> None:
+    """The Steam store: by default it knows no game (covers stay icons)."""
+    mock.get(STEAM_SEARCH_URL, json=search if search is not None else {"total": 0, "items": []})
+    mock.get(STEAM_ITEMS_URL, json=items if items is not None else {"response": {"store_items": []}})
 
 
 def mock_tmdb(mock: AiohttpClientMocker, status: int = 200) -> None:
@@ -58,6 +66,7 @@ def mock_tmdb(mock: AiohttpClientMocker, status: int = 200) -> None:
         mock.get(f"{TMDB}/movie/361743", status=status, json={})
         for tmdb in (96677, 63247, 153312):
             mock.get(f"{TMDB}/tv/{tmdb}", status=status, json={})
+        mock.get(re.compile(rf"{re.escape(TMDB)}/movie/\d+"), status=status, json={})
         return
     mock.get(f"{TMDB}/configuration", json={"images": {}})
     mock.get(f"{TMDB}/movie/361743", json=tmdb_movie(361743))

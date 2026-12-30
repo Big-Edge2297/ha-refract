@@ -33,6 +33,7 @@ from .const import (
     CONF_API_KEY,
     CONF_FETCH_HISTORY,
     CONF_SCAN_INTERVAL,
+    CONF_STEAM_COVERS,
     CONF_TMDB_API_KEY,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
@@ -143,7 +144,7 @@ class RefractConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 class RefractOptionsFlow(OptionsFlow):
-    """Polling interval, watch history and the optional TMDB poster key."""
+    """Polling interval, watch history, Steam game covers and the optional TMDB poster key."""
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
@@ -163,6 +164,7 @@ class RefractOptionsFlow(OptionsFlow):
                 data: dict[str, Any] = {
                     CONF_SCAN_INTERVAL: int(user_input[CONF_SCAN_INTERVAL]),
                     CONF_FETCH_HISTORY: bool(user_input[CONF_FETCH_HISTORY]),
+                    CONF_STEAM_COVERS: bool(user_input.get(CONF_STEAM_COVERS, True)),
                 }
                 if tmdb_key:
                     data[CONF_TMDB_API_KEY] = tmdb_key
@@ -182,6 +184,9 @@ class RefractOptionsFlow(OptionsFlow):
                 ),
                 vol.Required(
                     CONF_FETCH_HISTORY, default=options.get(CONF_FETCH_HISTORY, True)
+                ): BooleanSelector(),
+                vol.Required(
+                    CONF_STEAM_COVERS, default=options.get(CONF_STEAM_COVERS, True)
                 ): BooleanSelector(),
                 vol.Optional(CONF_TMDB_API_KEY): TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD)),
                 **({vol.Optional(CONF_REMOVE_TMDB_KEY, default=False): BooleanSelector()} if options.get(CONF_TMDB_API_KEY) else {}),

@@ -813,7 +813,7 @@ def test_calendar_games_are_listed_by_day_and_never_become_episodes():
             "x",
         ],
     }
-    assert a.parse_calendar_games(payload) == [
+    assert [{k: g[k] for k in ("date", "title")} for g in a.parse_calendar_games(payload)] == [
         {"date": "2026-11-20", "title": "Elden Ring"},
         {"date": "2026-11-21", "title": "Zelda"},
     ]

@@ -28,6 +28,34 @@ export function tmdbImage(value: unknown): string | undefined {
   return ok ? value : undefined;
 }
 
+const STEAM_PATH = /^\/store_item_assets\/steam\/apps\/\d{1,10}\/(?:[0-9a-f]{40}\/)?[A-Za-z0-9_]{1,80}\.(?:jpg|png|webp)$/;
+const STEAM_QUERY = /^(?:\?t=\d{1,12})?$/;
+
+/**
+ * A Steam cover address from the integration, or undefined. Only https addresses of a store image on
+ * Steam's image host pass (the integration builds them from the store's asset list).
+ */
+export function steamImage(value: unknown): string | undefined {
+  if (typeof value !== "string" || value.length > 300) return undefined;
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return undefined;
+  }
+  const ok =
+    url.protocol === "https:" &&
+    url.hostname === "shared.akamai.steamstatic.com" &&
+    url.port === "" &&
+    url.username === "" &&
+    url.password === "" &&
+    url.hash === "" &&
+    STEAM_PATH.test(url.pathname) &&
+    STEAM_QUERY.test(url.search) &&
+    value === url.href;
+  return ok ? value : undefined;
+}
+
 const HEX = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
 const FUNCTION = /^(?:rgb|rgba|hsl|hsla)\(\s*[0-9a-z.%\s,/+-]{1,60}\)$/i;
 const VARIABLE = /^var\(\s*--[a-z0-9-]{1,60}\s*(?:,\s*(?:#[0-9a-f]{3,8}|[a-z]{3,20})\s*)?\)$/i;

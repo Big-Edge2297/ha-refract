@@ -1,4 +1,4 @@
-import { tmdbImage } from "./safe";
+import { steamImage, tmdbImage } from "./safe";
 import type { RefractKey } from "./const";
 import { accountName, splitAccountName, type Discovery } from "./discovery";
 import { isUsable, parseNum } from "./format";
@@ -99,6 +99,17 @@ export interface AiringItem {
   finale: boolean;
   /** ISO instant, only when Refract knows the exact time. */
   airAt?: string;
+}
+
+/** A movie or game still to come out. */
+export interface UpcomingItem {
+  title: string;
+  /** `YYYY-MM-DD` */
+  date: string;
+  /** Movies: whether the release is in theaters or digital, when known. */
+  kind?: "theatrical" | "digital";
+  /** A checked poster (TMDB) or cover (Steam) address. */
+  image?: string;
 }
 
 /** One entry of a "most watched" ranking. */
@@ -260,6 +271,9 @@ export interface Model {
   finish?: Finish;
   /** undefined when the sensor doesn't exist; empty when nothing airs. */
   airing?: AiringItem[];
+  /** undefined when the sensor doesn't exist (movies need a TMDB key); empty when nothing is coming. */
+  upcomingMovies?: UpcomingItem[];
+  upcomingGames?: UpcomingItem[];
   hasPosters: boolean;
 }
 
@@ -653,6 +667,27 @@ export function buildModel(hass: HomeAssistant, discovery: Discovery, config: Re
       .filter((x): x is AiringItem => !!x);
   }
 
+  // upcoming movies and games
+  const upcomingList = (key: "upcoming_movies" | "upcoming_games", attr: string, image: (v: unknown) => string | undefined, field: string) => {
+    const state = ent(key);
+    if (!state || state.state === "unavailable" || state.state === "unknown") return undefined;
+    const raw: unknown[] = Array.isArray(state.attributes[attr]) ? state.attributes[attr] : [];
+    return raw
+      .map((r: any): UpcomingItem | undefined =>
+        typeof r?.title === "string" && r.title && /^\d{4}-\d{2}-\d{2}$/.test(String(r?.date))
+          ? {
+              title: r.title,
+              date: r.date,
+              kind: r.kind === "theatrical" || r.kind === "digital" ? r.kind : undefined,
+              image: image(r[field]),
+            }
+          : undefined,
+      )
+      .filter((x): x is UpcomingItem => !!x);
+  };
+  const upcomingMovies = upcomingList("upcoming_movies", "movies", tmdbImage, "poster");
+  const upcomingGames = upcomingList("upcoming_games", "games", steamImage, "cover");
+
   const hasPosters = !!nextItem?.posterUrl || !!catchup?.shows.some((x) => x.posterUrl);
 
   return {
@@ -677,6 +712,8 @@ export function buildModel(hass: HomeAssistant, discovery: Discovery, config: Re
     catchup,
     finish,
     airing,
+    upcomingMovies,
+    upcomingGames,
     hasPosters,
   };
 }

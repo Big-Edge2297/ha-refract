@@ -42,16 +42,18 @@
     "step": {
       "init": {
         "title": "Opcje Refract",
-        "description": "Plakaty i sekcja „Najczęściej oglądane” są opcjonalne. Wymagają Twojego własnego bezpłatnego klucza API TMDB i są ładowane z serwerów TMDB.",
+        "description": "Plakaty oraz sekcje „Najczęściej oglądane” i „Nadchodzące filmy” są opcjonalne. Wymagają Twojego własnego bezpłatnego klucza API TMDB i są ładowane z serwerów TMDB.",
         "data": {
           "scan_interval": "Interwał aktualizacji (minuty)",
           "fetch_history": "Pobieraj historię oglądania (wykresy tygodniowe i podsumowanie miesiąca)",
-          "tmdb_api_key": "Klucz API TMDB (opcjonalny, dla plakatów i „Najczęściej oglądane”)",
+          "steam_covers": "Okładki gier ze Steam",
+          "tmdb_api_key": "Klucz API TMDB (opcjonalny, dla plakatów, „Najczęściej oglądane” i „Nadchodzące filmy”)",
           "remove_tmdb_key": "Usuń zapisany klucz TMDB"
         },
         "data_description": {
           "scan_interval": "Jak często wszystko jest odczytywane od nowa w całości. Zmiany wprowadzone w Refract i tak trafiają tu w ciągu minuty lub dwóch.",
           "fetch_history": "Potrzebne do „Ostatnie 7 dni”, „Średnia tygodniowo”, „Podsumowanie miesiąca” i „Ostatnie 12 miesięcy”. Historia jest odczytywana od nowa co godzinę oraz w ciągu 10 minut po oznaczeniu czegoś jako obejrzane. Przy dużych bibliotekach może to oznaczać wiele zapytań.",
+          "steam_covers": "Okładki w sekcji „Nadchodzące gry” są wyszukiwane po tytule w sklepie Steam. Gry, których nie ma na Steam, mają ikonę. Wyłącz to, aby nie wysyłać tytułów gier do Steam.",
           "tmdb_api_key": "Klucz API TMDB v3 lub token dostępu v4 tylko do odczytu. Zapisany klucz nie jest tu pokazywany: zostaw pole puste, aby go zachować.",
           "remove_tmdb_key": "Wyłącza plakaty i sekcje, które wymagają TMDB."
         }

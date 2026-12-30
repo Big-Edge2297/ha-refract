@@ -81,5 +81,10 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: Refract
             "options": async_redact_data(dict(entry.options), TO_REDACT),
         },
         "tmdb": coordinator.tmdb.stats() if coordinator.tmdb else {"enabled": False},
+        "steam": coordinator.steam.stats() if coordinator.steam else {"enabled": False},
+        "upcoming": {
+            kind: None if (coordinator.data or {}).get(f"upcoming_{kind}") is None else len(coordinator.data[f"upcoming_{kind}"])
+            for kind in ("movies", "games")
+        },
         "coordinator": _summary(coordinator),
     }

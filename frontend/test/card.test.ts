@@ -411,7 +411,7 @@ test("the editor lists the settings in rows: layout and duration, watch time and
   const grid = editor.shadowRoot.querySelector("ha-form").schema.find((f: any) => f.type === "grid");
   assert.deepEqual(
     grid.schema.map((f: any) => f.name),
-    ["layout", "duration_format", "watch_time_style", "library_style", "queue_length", "airing_length"],
+    ["layout", "duration_format", "watch_time_style", "library_style", "queue_length", "airing_length", "upcoming_length"],
   );
 });
 
@@ -1057,7 +1057,7 @@ test("editor reorders sections with the arrows and keeps the YAML clean", async 
   document.body.appendChild(editor);
   await editor.updateComplete;
   const rows = () => [...editor.shadowRoot.querySelectorAll(".order-row")] as HTMLElement[];
-  assert.equal(rows().length, 13);
+  assert.equal(rows().length, 15);
   assert.match(rows()[0].textContent!, /Watch time summary/);
   assert.equal(editor.shadowRoot.querySelector(".order-reset"), null, "no reset button on the default order");
 
@@ -2086,4 +2086,94 @@ test("wrap pages: white text stays readable on every page color, also inside the
 test("the card stops its transitions when the viewer asks to reduce motion", () => {
   const css = String((RefractStatsCard as any).styles.cssText);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)\s*\{[^}]*\{[^}]*transition:\s*none !important/);
+});
+
+// ------------------------------------------------------------- upcoming movies and games (0.15.0)
+const { isoDay } = await import("../src/format");
+const plusDays = (n: number) => {
+  const d = new Date(`${isoDay(new Date())}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+};
+const STEAM = "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1145360/7f88aa0b2b3c1c7a1f1d3c5e2a4b6c8d9e0f1a2b/library_capsule.jpg?t=1794488577";
+
+function withUpcoming(movies: unknown[] | null, games: unknown[] | null) {
+  const extra: Record<string, any> = {};
+  if (movies) extra[`sensor.${PREFIX}upcoming_movies`] = { entity_id: "m", state: String(movies.length), attributes: { movies } };
+  if (games) extra[`sensor.${PREFIX}upcoming_games`] = { entity_id: "g", state: String(games.length), attributes: { games } };
+  return makeHass({ states: { ...baseStates, ...extra } });
+}
+
+test("upcoming movies: poster, date and kind, a countdown, and the soonest highlighted", async () => {
+  const hass = withUpcoming(
+    [
+      { title: "The Long Orbit", date: plusDays(2), kind: "theatrical", poster: "https://image.tmdb.org/t/p/w185/lo.jpg" },
+      { title: "Glass Harbor", date: plusDays(23), kind: "digital", poster: null },
+      { title: "Northline", date: plusDays(100), kind: null, poster: "https://evil.example/x.jpg" },
+    ],
+    null,
+  );
+  const el = await mount({}, hass);
+  const panel = el.shadowRoot!.querySelector(".panel.upcoming.movies")!;
+  assert.ok(panel, "the section is there");
+  assert.match(panel.querySelector(".panel-head")!.textContent!, /Upcoming movies\s+3 coming up/);
+  const rows = [...panel.querySelectorAll(".u-row")];
+  assert.equal(rows.length, 3);
+  assert.equal(rows[0].querySelector("img")!.getAttribute("src"), "https://image.tmdb.org/t/p/w185/lo.jpg");
+  assert.match(rows[0].querySelector(".u-sub")!.textContent!, /In theaters/);
+  assert.match(rows[0].querySelector(".u-when")!.textContent!, /in 2 days/);
+  assert.ok(rows[0].classList.contains("soon"), "within a week: highlighted");
+  assert.equal(rows[1].querySelector("img"), null, "no poster: the icon stays");
+  assert.equal((rows[1].querySelector("ha-icon") as any).icon, "mdi:movie-open-outline");
+  assert.match(rows[1].querySelector(".u-sub")!.textContent!, /Digital/);
+  assert.match(rows[1].querySelector(".u-when")!.textContent!, /in 3 weeks/);
+  assert.ok(!rows[1].classList.contains("soon"));
+  assert.equal(rows[2].querySelector("img"), null, "an image from anywhere but TMDB is dropped");
+  assert.doesNotMatch(rows[2].querySelector(".u-sub")!.textContent!, /·/, "no kind: the date alone");
+  assert.match(rows[2].querySelector(".u-when")!.textContent!, /in 3 months/);
+});
+
+test("upcoming games: Steam covers, the gamepad icon without one, and Out today", async () => {
+  const hass = withUpcoming(null, [
+    { title: "Starfall Tactics", date: plusDays(0), cover: STEAM },
+    { title: "Rift Runners", date: plusDays(8), cover: null },
+    { title: "Fake", date: plusDays(9), cover: "https://shared.akamai.steamstatic.com.evil.example/store_item_assets/steam/apps/1/x.jpg" },
+  ]);
+  const el = await mount({}, hass);
+  const rows = [...el.shadowRoot!.querySelectorAll(".panel.upcoming.games .u-row")];
+  assert.equal(rows.length, 3);
+  assert.equal(rows[0].querySelector("img")!.getAttribute("src"), STEAM);
+  assert.match(rows[0].querySelector(".u-when")!.textContent!, /Out today/);
+  assert.ok(rows[0].classList.contains("soon"));
+  assert.equal(rows[1].querySelector("img"), null);
+  assert.equal((rows[1].querySelector("ha-icon") as any).icon, "mdi:gamepad-variant-outline");
+  assert.match(rows[1].querySelector(".u-when")!.textContent!, /in 8 days/);
+  assert.ok(!rows[1].classList.contains("soon"), "8 days away is not highlighted");
+  assert.equal(rows[2].querySelector("img"), null, "a look-alike host is dropped");
+});
+
+test("upcoming sections: hidden without their sensor, an empty message, posters off and the row limit", async () => {
+  let el = await mount({});
+  assert.equal(el.shadowRoot!.querySelector(".panel.upcoming"), null, "no sensors (no TMDB key, older integration): no sections");
+
+  el = await mount({}, withUpcoming([], []));
+  assert.match(text(el), /No watchlist movies coming out in the next year/);
+  assert.match(text(el), /No planned games coming out in the next year/);
+
+  const games = Array.from({ length: 7 }, (_, i) => ({ title: `Game ${i}`, date: plusDays(i + 1), cover: STEAM }));
+  el = await mount({ upcoming_length: 3, show_posters: false }, withUpcoming(null, games));
+  const panel = () => el.shadowRoot!.querySelector(".panel.upcoming.games")!;
+  assert.equal(panel().querySelectorAll(".u-row").length, 3);
+  assert.equal(panel().querySelector("img"), null, "posters turned off: icons only");
+  await click(el, panel().querySelector(".link"));
+  assert.equal(panel().querySelectorAll(".u-row").length, 7);
+});
+
+test("upcoming sections have their own cards and can be switched off in the custom layout", async () => {
+  const types = SECTION_CARDS.map((c) => c.type);
+  assert.ok(types.includes("refract-upcoming-movies-card") && types.includes("refract-upcoming-games-card"));
+  const hass = withUpcoming([{ title: "A", date: plusDays(3), kind: null, poster: null }], [{ title: "B", date: plusDays(3), cover: null }]);
+  const el = await mount({ layout: "custom", show_upcoming_movies: false }, hass);
+  assert.equal(el.shadowRoot!.querySelector(".panel.upcoming.movies"), null);
+  assert.ok(el.shadowRoot!.querySelector(".panel.upcoming.games"));
 });

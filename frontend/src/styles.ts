@@ -1560,6 +1560,93 @@ export const cardStyles = css`
     white-space: nowrap;
   }
 
+  /* upcoming movies and games */
+  .upcoming {
+    --u-color: var(--c-movies);
+  }
+  .upcoming.games {
+    --u-color: var(--c-games);
+  }
+  .u-count {
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--u-color) 18%, transparent);
+    color: var(--primary-text-color);
+  }
+  .u-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .u-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 5px 8px 5px 5px;
+    margin: 0 -5px;
+    border-radius: 10px;
+  }
+  .u-row.soon {
+    background: color-mix(in srgb, var(--u-color) 12%, transparent);
+  }
+  .u-cover {
+    position: relative;
+    flex: none;
+    width: 38px;
+    height: 56px;
+    border-radius: 6px;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--tile-bg);
+    color: var(--secondary-text-color);
+    --mdc-icon-size: 22px;
+  }
+  .u-cover img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .u-text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .u-title {
+    font-size: 14px;
+    font-weight: 500;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .u-sub {
+    font-size: 12px;
+    color: var(--secondary-text-color);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .u-when {
+    flex: none;
+    font-size: 12px;
+    padding: 4px 9px;
+    border-radius: 999px;
+    background: var(--tile-bg);
+    color: var(--primary-text-color);
+    white-space: nowrap;
+  }
+  .u-row.soon .u-when {
+    background: color-mix(in srgb, var(--u-color) 85%, #000);
+    color: #fff;
+    font-weight: 500;
+  }
+
   .empty {
     padding: 8px 0;
     font-size: 14px;

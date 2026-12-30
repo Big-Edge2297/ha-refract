@@ -42,16 +42,18 @@
     "step": {
       "init": {
         "title": "Refract-opties",
-        "description": "Posters en het onderdeel 'Meest bekeken' zijn optioneel. Ze hebben je eigen gratis TMDB-API-sleutel nodig en worden geladen van de servers van TMDB.",
+        "description": "Posters en de onderdelen 'Meest bekeken' en 'Aankomende films' zijn optioneel. Ze hebben je eigen gratis TMDB-API-sleutel nodig en worden geladen van de servers van TMDB.",
         "data": {
           "scan_interval": "Update-interval (minuten)",
           "fetch_history": "Kijkgeschiedenis ophalen (weekgrafieken en maandoverzicht)",
-          "tmdb_api_key": "TMDB-API-sleutel (optioneel, voor posters en 'Meest bekeken')",
+          "steam_covers": "Gamecovers van Steam",
+          "tmdb_api_key": "TMDB-API-sleutel (optioneel, voor posters, 'Meest bekeken' en 'Aankomende films')",
           "remove_tmdb_key": "Opgeslagen TMDB-sleutel verwijderen"
         },
         "data_description": {
           "scan_interval": "Hoe vaak alles opnieuw volledig wordt gelezen. Wijzigingen in Refract komen sowieso binnen een paar minuten door.",
           "fetch_history": "Nodig voor 'Afgelopen 7 dagen', 'Gemiddeld per week', 'Maandoverzicht' en 'Laatste 12 maanden'. De geschiedenis wordt elk uur opnieuw gelezen, en binnen 10 minuten nadat iets als bekeken is gemarkeerd. Bij grote bibliotheken kunnen dat veel verzoeken zijn.",
+          "steam_covers": "Covers voor 'Aankomende games' worden op titel opgezocht in de Steam-winkel. Games die niet op Steam staan, tonen een pictogram. Zet dit uit om geen gametitels naar Steam te sturen.",
           "tmdb_api_key": "Een TMDB v3-API-sleutel of v4-leestoken. De opgeslagen sleutel wordt hier niet getoond: laat het veld leeg om hem te behouden.",
           "remove_tmdb_key": "Zet posters en de onderdelen die TMDB nodig hebben uit."
         }

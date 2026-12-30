@@ -42,16 +42,18 @@
     "step": {
       "init": {
         "title": "Opzioni di Refract",
-        "description": "Le locandine e la sezione «Più guardati» sono facoltative. Richiedono la tua chiave API TMDB gratuita e vengono caricate dai server di TMDB.",
+        "description": "Le locandine e le sezioni «Più guardati» e «Film in uscita» sono facoltative. Richiedono la tua chiave API TMDB gratuita e vengono caricate dai server di TMDB.",
         "data": {
           "scan_interval": "Intervallo di aggiornamento (minuti)",
           "fetch_history": "Recupera la cronologia di visione (grafici settimanali e riepilogo mensile)",
-          "tmdb_api_key": "Chiave API TMDB (facoltativa, per locandine e «Più guardati»)",
+          "steam_covers": "Copertine dei giochi da Steam",
+          "tmdb_api_key": "Chiave API TMDB (facoltativa, per locandine, «Più guardati» e «Film in uscita»)",
           "remove_tmdb_key": "Rimuovi la chiave TMDB salvata"
         },
         "data_description": {
           "scan_interval": "Ogni quanto tutto viene riletto per intero. Le modifiche fatte in Refract vengono comunque recepite entro un paio di minuti.",
           "fetch_history": "Necessario per «Ultimi 7 giorni», «Media settimanale», «Riepilogo mensile» e «Ultimi 12 mesi». La cronologia viene riletta ogni ora, ed entro 10 minuti dopo che qualcosa è stato segnato come visto. Per librerie grandi possono essere molte richieste.",
+          "steam_covers": "Le copertine di «Giochi in uscita» vengono cercate per titolo nel negozio di Steam. I giochi che non sono su Steam mostrano un'icona. Disattiva l'opzione per non inviare titoli di giochi a Steam.",
           "tmdb_api_key": "Una chiave API TMDB v3 o un token di accesso in lettura v4. La chiave salvata non viene mostrata qui: lascia il campo vuoto per mantenerla.",
           "remove_tmdb_key": "Disattiva le locandine e le sezioni che richiedono TMDB."
         }

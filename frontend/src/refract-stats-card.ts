@@ -6,10 +6,10 @@ import { styleMap } from "lit/directives/style-map.js";
 import { CARD_TYPE, DOMAIN, EDITOR_TYPE } from "./const";
 import { discover, type Discovery } from "./discovery";
 import { ensureFlagFont, flagEmoji } from "./flags";
-import { blendedBarStyle, dateFormat, durationParts, durationText, fmtNumber, funStatText, isoDay, pace, regionName, shares, sparkPoints, streakDots, timeOfDay, weekdayName } from "./format";
+import { blendedBarStyle, countdown, dateFormat, daysBetween, durationParts, durationText, fmtNumber, funStatText, isoDay, pace, regionName, shares, sparkPoints, streakDots, timeOfDay, weekdayName } from "./format";
 import { languageOf, t, tn } from "./localize";
-import { buildModel, showKey, type Average, type CatchupShow, type Model, type ShowItem, type TopPick, type WrapBinge, type WrapGames, type WrapYear } from "./model";
-import { clampPercent, safeColor, tmdbImage } from "./safe";
+import { buildModel, showKey, type Average, type CatchupShow, type Model, type ShowItem, type TopPick, type UpcomingItem, type WrapBinge, type WrapGames, type WrapYear } from "./model";
+import { clampPercent, safeColor, steamImage, tmdbImage } from "./safe";
 import { cardStyles } from "./styles";
 import {
   DEFAULT_CONFIG,
@@ -34,6 +34,7 @@ export class RefractStatsCard extends LitElement {
   @state() private _config?: RefractCardConfig;
   @state() private _catchupExpanded = false;
   @state() private _airingExpanded = false;
+  @state() private _upcomingExpanded: Partial<Record<"movies" | "games", boolean>> = {};
   /** Most watched tiles that show their runners-up. */
   @state() private _openPicks: PickKind[] = [];
   /** Monthly wrap: which month (0 is the newest) and which tab. */
@@ -105,6 +106,8 @@ export class RefractStatsCard extends LitElement {
       next_up: 3,
       catchup: 2 + Math.min(c.queue_length, 5),
       airing: 2 + Math.min(c.airing_length, 5),
+      upcoming_movies: 1 + Math.ceil(Math.min(c.upcoming_length, 5) * 1.5),
+      upcoming_games: 1 + Math.ceil(Math.min(c.upcoming_length, 5) * 1.5),
     };
     if (this._only) return Math.max(1, sizes[this._only] || sizes.streak);
     const shown = layoutSections(resolveLayout(this._config), c);
@@ -194,6 +197,8 @@ export class RefractStatsCard extends LitElement {
       next_up: () => this._next(m, posters),
       catchup: () => this._catchup(m, posters),
       airing: () => this._airing(m),
+      upcoming_movies: () => this._upcoming("movies", m.upcomingMovies),
+      upcoming_games: () => this._upcoming("games", m.upcomingGames),
     };
 
     // A single-section card shows just its section, without the header
@@ -1763,8 +1768,66 @@ export class RefractStatsCard extends LitElement {
         : nothing}
     </div>`;
   }
+
+  /** "Upcoming movies" (watchlist, release days from TMDB) or "Upcoming games" (planned, from the calendar). */
+  private _upcoming(kind: "movies" | "games", items: UpcomingItem[] | undefined): TemplateResult | typeof nothing {
+    if (!items) return nothing;
+    const lang = languageOf(this.hass);
+    const today = isoDay(new Date(), this._timeZone());
+    const limit = this._cfg.upcoming_length;
+    const expanded = !!this._upcomingExpanded[kind];
+    // a release that has passed since the last update (the card stayed open overnight) is left out
+    const ahead = items.filter((x) => !(daysBetween(today, x.date) < 0));
+    const rows = expanded ? ahead : ahead.slice(0, limit);
+    const showImages = this._cfg.show_posters;
+    const icon = kind === "movies" ? "mdi:movie-open-outline" : "mdi:gamepad-variant-outline";
+    const day = dateFormat(lang, { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+
+    return html`<div class="panel upcoming ${kind}">
+      <div class="panel-head">
+        <span class="label">${t(this.hass, `upcoming.${kind}`)}</span>
+        ${ahead.length ? html`<span class="u-count">${t(this.hass, "upcoming.count", { n: fmtNumber(ahead.length, lang) })}</span>` : nothing}
+      </div>
+      ${rows.length
+        ? html`<div class="u-list">
+            ${rows.map((x) => {
+              const days = daysBetween(today, x.date);
+              const soon = days >= 0 && days <= 7;
+              const when = days === 0 ? t(this.hass, "upcoming.out_today") : countdown(days, lang);
+              const image = showImages ? (kind === "movies" ? tmdbImage(x.image) : steamImage(x.image)) : undefined;
+              const sub = [day.format(new Date(`${x.date}T00:00:00Z`)), x.kind ? t(this.hass, `upcoming.${x.kind}`) : ""].filter(Boolean).join(" · ");
+              return html`<div class="u-row ${soon ? "soon" : ""}">
+                <div class="u-cover" aria-hidden="true">
+                  <ha-icon .icon=${icon}></ha-icon>
+                  ${image
+                    ? html`<img
+                        src=${image}
+                        alt=""
+                        loading="lazy"
+                        referrerpolicy="no-referrer"
+                        @error=${(e: Event) => ((e.target as HTMLImageElement).style.display = "none")}
+                      />`
+                    : nothing}
+                </div>
+                <div class="u-text">
+                  <div class="u-title">${x.title}</div>
+                  <div class="u-sub">${sub}</div>
+                </div>
+                <span class="u-when">${when}</span>
+              </div>`;
+            })}
+          </div>`
+        : html`<div class="empty">${t(this.hass, `upcoming.${kind}_none`)}</div>`}
+      ${ahead.length > limit
+        ? html`<button class="link" @click=${() => (this._upcomingExpanded = { ...this._upcomingExpanded, [kind]: !expanded })}>
+            ${expanded ? t(this.hass, "airing.show_less") : t(this.hass, "airing.show_all", { n: fmtNumber(ahead.length, lang) })}
+          </button>`
+        : nothing}
+    </div>`;
+  }
 }
 
+// ------------------------------------------------------------- upcoming
 declare global {
   interface HTMLElementTagNameMap {
     "refract-stats-card": RefractStatsCard;

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import time
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
@@ -15,11 +15,17 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from homeassistant.util import dt as dt_util
 
 from .analytics import (
+    ALL_COUNTRIES,
+    CALENDAR_WINDOW_DAYS,
+    UPCOMING_GAME_WINDOWS,
     average_minutes,
     average_movie_minutes,
     build_backlog,
     build_finish,
     build_top_picks,
+    build_out_now_movies,
+    build_upcoming_games,
+    build_upcoming_movies,
     build_wraps,
     build_year_wraps,
     iter_game_sessions,
@@ -32,7 +38,9 @@ from .analytics import (
     parse_calendar,
     pick_candidates,
     poster_candidates,
+    steam_lookups,
     upcoming,
+    upcoming_movie_ids,
     watch_counts,
     weekly_series,
     weekly_stats,
@@ -58,6 +66,8 @@ from .const import (
     HISTORY_FEED_MINUTES,
     HISTORY_REFRESH_MINUTES,
     ISSUE_MISSING_PERMISSIONS,
+    LATER_CALENDAR_MINUTES,
+    LATER_CALENDAR_RETRY_MINUTES,
     LOGGER,
     MAX_SCAN_INTERVAL,
     MIN_SCAN_INTERVAL,
@@ -65,9 +75,11 @@ from .const import (
     SCOPE_LIBRARY,
     SCOPE_PROFILE,
     SCOPE_RECHECK_MINUTES,
+    TMDB_BACKDROP_BASE,
     TMDB_IMAGE_BASE,
     missing_permissions_issue_id,
 )
+from .steam import SteamCovers
 from .tmdb import TmdbClient
 from .util import flatten_numbers
 
@@ -111,6 +123,7 @@ class RefractCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         entry: ConfigEntry,
         api: RefractApiClient,
         tmdb: TmdbClient | None = None,
+        steam: SteamCovers | None = None,
     ) -> None:
         self._shape_logged = False
         minutes = scan_interval_minutes(entry.options)
@@ -123,6 +136,9 @@ class RefractCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
         self.api = api
         self.tmdb = tmdb
+        self.steam = steam
+        # the calendar windows after the first 31 days, for "Upcoming games": (when read, the windows)
+        self._later_calendar: tuple[float, date, list[Any]] | None = None
         self._history: dict[str, Any] | None = None
         self._history_stale = False
         self._denied: dict[str, float] = {}  # scope -> when to ask again after a 403
@@ -433,6 +449,50 @@ class RefractCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         else:
             ir.async_delete_issue(self.hass, DOMAIN, issue_id)
 
+    async def _async_later_calendar(self, today: date) -> list[Any]:
+        """The calendar windows after the first 31 days, up to a year ahead, read every few hours.
+
+        Only "Upcoming games" uses them. A failure keeps what was read before (or nothing) and is not
+        a failed update: the rest of the card doesn't depend on it.
+        """
+        now = time.monotonic()
+        cached = self._later_calendar
+        if cached is not None and cached[1] == today and now < cached[0]:
+            return cached[2]
+        windows: list[Any] = []
+        try:
+            for n in range(1, UPCOMING_GAME_WINDOWS):
+                start = today + timedelta(days=CALENDAR_WINDOW_DAYS * n)
+                windows.append(await self.api.get_calendar(start.isoformat(), 31))
+        except RefractAuthError:
+            raise
+        except RefractError as err:
+            LOGGER.debug("Reading the later calendar windows failed (%s); trying again later", type(err).__name__)
+            old = cached[2] if cached is not None else []
+            self._later_calendar = (now + LATER_CALENDAR_RETRY_MINUTES * 60, today, old)
+            return old
+        self._later_calendar = (now + LATER_CALENDAR_MINUTES * 60, today, windows)
+        return windows
+
+    async def _async_upcoming(self, library: list[dict[str, Any]], calendar: Any, readable: set[str], today: date) -> dict[str, Any]:
+        """Watchlist movies (release days from TMDB) and planned games (from the calendar) still to come."""
+        games: list[dict[str, Any]] | None = None
+        if "calendar" in readable:
+            payloads = [calendar, *await self._async_later_calendar(today)]
+            covers: dict[str, str] = {}
+            if self.steam:
+                wanted = steam_lookups(payloads, today)
+                await self.steam.async_lookup(wanted, today)
+                covers = self.steam.covers([g["key"] for g in wanted])
+            games = build_upcoming_games(payloads, today, covers)
+        movies: list[dict[str, Any]] | None = None
+        out_now: list[dict[str, Any]] = []
+        if self.tmdb:
+            releases = await self.tmdb.async_releases(upcoming_movie_ids(library), ALL_COUNTRIES, today)
+            movies = build_upcoming_movies(library, releases, today, TMDB_IMAGE_BASE, backdrop_base=TMDB_BACKDROP_BASE)
+            out_now = build_out_now_movies(library, releases, today, TMDB_IMAGE_BASE, TMDB_BACKDROP_BASE)
+        return {"movies": movies, "out_now": out_now, "games": games}
+
     async def _async_update_data(self) -> dict[str, Any]:
         self._refreshing = True
         try:
@@ -480,6 +540,7 @@ class RefractCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             up_next = await guard(SCOPE_HISTORY, self.api.get_up_next, [], "up_next")
             stats = await guard(SCOPE_HISTORY, self.api.get_stats, {}, "stats")
             history = await self._async_history(bool(scopes.get(SCOPE_HISTORY)))
+            upcoming_titles = await self._async_upcoming(library or [], calendar, readable, today)
         except RefractAuthError as err:
             self._probe_allowed = False
             raise ConfigEntryAuthFailed("Refract API key rejected") from err
@@ -640,6 +701,9 @@ class RefractCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "watchlist": [i for i in library if i.get("status") == "planned"],
             "calendar": calendar,
             "airing": upcoming(parse_calendar(calendar), today, 7, anime_titles),
+            "upcoming_movies": upcoming_titles["movies"],
+            "out_now_movies": upcoming_titles["out_now"],
+            "upcoming_games": upcoming_titles["games"],
             "up_next": up_next,
             "stats": stats or {},
             "posters": posters,

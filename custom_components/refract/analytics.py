@@ -1339,10 +1339,22 @@ def parse_calendar_games(payload: Any) -> list[dict[str, Any]]:
         if not isinstance(entry, dict):
             continue
         day = as_date(entry.get("release_date"))
-        title = _game_title(entry.get("game"))
+        game = entry.get("game")
+        title = _game_title(game)
         if day is None or not title:
             continue
-        out.append({"date": day.isoformat(), "title": title})
+        ids = game.get("ids") if isinstance(game, dict) else None
+        rid = ids.get("refract") if isinstance(ids, dict) else None
+        original = game.get("original_title") if isinstance(game, dict) else None
+        out.append(
+            {
+                "date": day.isoformat(),
+                "title": title,
+                # what the Steam cover lookup keys on and searches with
+                "key": f"game:{rid}" if isinstance(rid, str) and _REFRACT_ID_RE.match(rid) else f"game:?:{title}",
+                "original_title": _short(original, 120) if isinstance(original, str) and original != title else None,
+            }
+        )
     out.sort(key=lambda g: (g["date"], g["title"]))
     return out
 
@@ -1401,3 +1413,205 @@ def upcoming(
             is_anime = ep["is_anime"] if isinstance(ep.get("is_anime"), bool) else str(ep["show"]).lower() in anime_titles
             result.append({**ep, "is_anime": is_anime})
     return result
+
+
+# ---------------------------------------------------------------- upcoming movies and games
+OUT_NOW_DAYS = 14  # how long a movie stays in the "out now" list after it came to cinemas
+UPCOMING_MOVIE_DAYS = 365  # how far ahead a watchlist movie's release is listed
+CALENDAR_WINDOW_DAYS = 31  # the most Refract's calendar gives in one request
+UPCOMING_GAME_WINDOWS = 12  # twelve windows: a year ahead, like the movies
+UPCOMING_GAME_DAYS = CALENDAR_WINDOW_DAYS * UPCOMING_GAME_WINDOWS
+UPCOMING_LIMIT = 10  # the next ten only: a long list would make the sections very tall
+UPCOMING_MOVIE_LIMIT = UPCOMING_LIMIT
+ALL_COUNTRIES = "*"
+# TMDB release types: 2 limited theatrical, 3 theatrical, 4 digital
+_THEATRICAL_TYPES = (2, 3)
+_DIGITAL_TYPES = (4,)
+
+
+def tmdb_release_info(body: Any, region: str = ALL_COUNTRIES) -> dict[str, Any] | None:
+    """The release days of a TMDB `/movie/{id}?append_to_response=release_dates` response.
+
+    `primary` is TMDB's own release date; `theatrical` and `digital` are the first of each anywhere in
+    the world (`region` "*"), or in one country (a two-letter code), when TMDB has them. `poster` and
+    `backdrop` (the wide picture) are image paths, or "".
+    """
+    if not isinstance(body, dict):
+        return None
+    primary = as_date(body.get("release_date"))
+    found: dict[str, date] = {}
+    block = body.get("release_dates")
+    results = block.get("results") if isinstance(block, dict) else None
+    for country in results if isinstance(results, list) else []:
+        if not isinstance(country, dict) or (region != ALL_COUNTRIES and country.get("iso_3166_1") != region):
+            continue
+        for rel in country.get("release_dates") if isinstance(country.get("release_dates"), list) else []:
+            if not isinstance(rel, dict):
+                continue
+            kind = rel.get("type")
+            day = as_date(rel.get("release_date"))
+            if day is None or isinstance(kind, bool):
+                continue
+            name = "theatrical" if kind in _THEATRICAL_TYPES else "digital" if kind in _DIGITAL_TYPES else None
+            if name and (name not in found or day < found[name]):
+                found[name] = day
+    return {
+        "primary": primary.isoformat() if primary else None,
+        "theatrical": found["theatrical"].isoformat() if "theatrical" in found else None,
+        "digital": found["digital"].isoformat() if "digital" in found else None,
+        "poster": image_path(body.get("poster_path")) or "",
+        "backdrop": image_path(body.get("backdrop_path")) or "",
+        "region": region,
+    }
+
+
+def upcoming_movie_ids(library: list[dict[str, Any]]) -> list[int]:
+    """TMDB ids of the movies on the watchlist, whose release days are worth looking up."""
+    ids: list[int] = []
+    for item in library:
+        if item.get("type") == "movie" and item.get("status") == "planned":
+            tmdb = _tmdb_id_of(item)
+            if tmdb is not None and tmdb not in ids:
+                ids.append(tmdb)
+    return ids
+
+
+def _backdrop(info: dict[str, Any], base: str) -> str | None:
+    path = image_path(info.get("backdrop"))
+    return f"{base}{path}" if base and path else None
+
+
+def build_out_now_movies(
+    library: list[dict[str, Any]],
+    releases: dict[str, dict[str, Any]],
+    today: date,
+    image_base: str,
+    backdrop_base: str,
+    limit: int = UPCOMING_MOVIE_LIMIT,
+) -> list[dict[str, Any]]:
+    """Watchlist movies that came to cinemas in the last OUT_NOW_DAYS days, newest first.
+
+    The day is the first in cinemas anywhere, as in `build_upcoming_movies`; TMDB's own release date
+    only when it has neither a cinema nor a digital day. Today's movies are still in the upcoming list.
+    """
+    out: list[dict[str, Any]] = []
+    seen: set[int] = set()
+    for item in library:
+        if item.get("type") != "movie" or item.get("status") != "planned":
+            continue
+        tmdb = _tmdb_id_of(item)
+        info = releases.get(f"movie:{tmdb}") if tmdb is not None else None
+        if not isinstance(info, dict) or tmdb in seen:
+            continue
+        day, kind = as_date(info.get("theatrical")), "theatrical"
+        if day is None and as_date(info.get("digital")) is None:
+            day, kind = as_date(info.get("primary")), None
+        if day is None or not 0 < (today - day).days < OUT_NOW_DAYS:
+            continue
+        title = item.get("title") or item.get("original_title")
+        poster = image_path(info.get("poster"))
+        seen.add(tmdb)
+        out.append(
+            {
+                "title": _short(title, 120) if isinstance(title, str) and title else "Movie",
+                "date": day.isoformat(),
+                "kind": kind,
+                "poster": f"{image_base}{poster}" if poster else None,
+                "backdrop": _backdrop(info, backdrop_base),
+                "tmdb_id": tmdb,
+            }
+        )
+    out.sort(key=lambda m: m["title"].lower())
+    out.sort(key=lambda m: m["date"], reverse=True)
+    return out[:limit]
+
+
+def build_upcoming_movies(
+    library: list[dict[str, Any]],
+    releases: dict[str, dict[str, Any]],
+    today: date,
+    image_base: str,
+    limit: int = UPCOMING_MOVIE_LIMIT,
+    backdrop_base: str = "",
+) -> list[dict[str, Any]]:
+    """The next watchlist movies with a release still ahead, soonest first.
+
+    Each gets the next of its first theatrical and first digital release anywhere; a movie TMDB has
+    neither for falls back to TMDB's own release date, with no kind.
+    """
+    end = today + timedelta(days=UPCOMING_MOVIE_DAYS)
+    out: list[dict[str, Any]] = []
+    seen: set[int] = set()
+    for item in library:
+        if item.get("type") != "movie" or item.get("status") != "planned":
+            continue
+        tmdb = _tmdb_id_of(item)
+        info = releases.get(f"movie:{tmdb}") if tmdb is not None else None
+        if not isinstance(info, dict) or tmdb in seen:
+            continue
+        events = [
+            (day, kind)
+            for kind in ("theatrical", "digital")
+            if (day := as_date(info.get(kind))) is not None and today <= day <= end
+        ]
+        if not events and (day := as_date(info.get("primary"))) is not None and today <= day <= end:
+            events = [(day, None)]
+        if not events:
+            continue
+        day, kind = min(events, key=lambda e: e[0])
+        title = item.get("title") or item.get("original_title")
+        poster = image_path(info.get("poster"))
+        seen.add(tmdb)
+        out.append(
+            {
+                "title": _short(title, 120) if isinstance(title, str) and title else "Movie",
+                "date": day.isoformat(),
+                "kind": kind,
+                "poster": f"{image_base}{poster}" if poster else None,
+                "backdrop": _backdrop(info, backdrop_base),
+                "tmdb_id": tmdb,
+            }
+        )
+    out.sort(key=lambda m: (m["date"], m["title"].lower()))
+    return out[:limit]
+
+
+def build_upcoming_games(
+    payloads: list[Any],
+    today: date,
+    covers: dict[str, str] | None = None,
+    limit: int = UPCOMING_LIMIT,
+) -> list[dict[str, Any]]:
+    """Planned games releasing from today on, soonest first, from one or more calendar windows."""
+    covers = covers or {}
+    end = today + timedelta(days=UPCOMING_GAME_DAYS - 1)
+    found: dict[tuple[str, str], dict[str, Any]] = {}
+    for payload in payloads:
+        for game in parse_calendar_games(payload):
+            day = as_date(game["date"])
+            if day is None or not today <= day <= end:
+                continue
+            found.setdefault((game["key"], game["date"]), game)
+    out = [
+        {"title": g["title"], "date": g["date"], "cover": covers.get(g["key"])}
+        for g in sorted(found.values(), key=lambda g: (g["date"], g["title"].lower()))
+    ]
+    return out[:limit]
+
+
+def steam_lookups(payloads: list[Any], today: date, limit: int = UPCOMING_LIMIT) -> list[dict[str, Any]]:
+    """The upcoming games a Steam cover is looked up for: key, titles to search and the release year."""
+    out: dict[str, dict[str, Any]] = {}
+    end = today + timedelta(days=UPCOMING_GAME_DAYS - 1)
+    for payload in payloads:
+        for game in parse_calendar_games(payload):
+            day = as_date(game["date"])
+            if day is None or not today <= day <= end or game["key"] in out:
+                continue
+            out[game["key"]] = {
+                "key": game["key"],
+                "date": game["date"],
+                "titles": [t for t in (game["title"], game.get("original_title")) if t],
+                "year": day.year,
+            }
+    return sorted(out.values(), key=lambda g: g["date"])[:limit]

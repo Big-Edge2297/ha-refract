@@ -272,6 +272,7 @@ async def test_a_month_view_gets_its_last_days_too(hass, aioclient_mock, entry) 
             return AiohttpClientMockResponse(method, url, json=body)
 
         aioclient_mock.get(f"{API}/calendar", side_effect=by_start)
+        seen = len(aioclient_mock.mock_calls)  # the refresh at setup reads windows of its own
         start = dt_util.as_utc(datetime(2026, 11, 30, tzinfo=dt_util.get_default_time_zone()))
         result = await hass.services.async_call(
             "calendar", "get_events",
@@ -280,8 +281,8 @@ async def test_a_month_view_gets_its_last_days_too(hass, aioclient_mock, entry) 
         )
     events = result["calendar.refract_codex_upcoming_releases"]["events"]
     assert [e["summary"] for e in events] == ["Late release"], "day 34 of a 35-day view was cut off before"
-    starts = sorted(c[1].query["start"] for c in aioclient_mock.mock_calls if str(c[1]).startswith(f"{API}/calendar"))
-    assert starts == ["2026-11-30", "2026-12-31"] or starts[-2:] == ["2026-11-30", "2026-12-31"]
+    starts = sorted(c[1].query["start"] for c in aioclient_mock.mock_calls[seen:] if str(c[1]).startswith(f"{API}/calendar"))
+    assert starts == ["2026-11-30", "2026-12-31"]
 
 
 async def test_the_calendar_answers_from_what_the_integration_has_and_a_short_cache(hass, aioclient_mock, entry) -> None:

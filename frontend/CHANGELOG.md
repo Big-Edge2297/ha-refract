@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.15.0 (2026-12-30)
+
+- **Added:** *Upcoming movies* and *Upcoming games* sections, each also a card of its own, with posters or Steam covers (a movie or gamepad icon without one), the release day, *In theaters* or *Digital* for movies, and a countdown in your language; a release within a week is highlighted
+- **Added:** options `upcoming_length`, `show_upcoming_movies` and `show_upcoming_games`
+- **Security:** a game cover is shown only when it is an `https://shared.akamai.steamstatic.com` store image address
+
 ## 0.14.0 (2026-12-21)
 
 - **Performance:** the card file is 203 KB instead of 318 KB; the editor (`refract-card-editor.js`) and the flag font (`flags.woff2`) are files of their own, fetched only when needed

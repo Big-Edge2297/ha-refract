@@ -2,6 +2,29 @@
 
 All notable changes to the Refract integration and its dashboard card.
 
+## 0.15.0 (2026-12-30)
+
+### Added
+- **Upcoming movies:** the next 10 movies on your watchlist that are coming out in the next year, soonest first, with the poster, the release day (the first in cinemas or the first digital release, in any country), whether it is in theaters or digital, and a countdown. A new section of the card, a card of its own (`custom:refract-upcoming-movies-card`) and a sensor, `sensor.*_upcoming_movies`. Release days come from TMDB, so it needs the TMDB key
+- The *Upcoming movies* sensor also has a wide picture of each movie (`backdrop`) and, in `out_now`, the watchlist movies that came to cinemas in the last two weeks
+- **Upcoming games:** the next 10 games you plan to play that are coming out in the next year, with their cover, the release day and a countdown; a game out today says *Out today*. A new section, a card of its own (`custom:refract-upcoming-games-card`) and a sensor, `sensor.*_upcoming_games`
+- **Game covers from Steam** (option, on by default): Refract has no pictures of games, so the cover is looked up on the Steam store by the game's title, and kept only when the name is the same and the release year agrees. Games that aren't on Steam show a gamepad icon. Turn the option off to send no game titles to Steam
+- Card options `upcoming_length` (rows before *Show all*, 5 by default), `show_upcoming_movies` and `show_upcoming_games`
+- The diagnostics show how many upcoming movies and games there are, and how the Steam cover lookups are doing (looked up, found, paused)
+- The new texts in all eight languages
+
+### Changed
+- **The README says what happens to the cache files** when an account is deleted (they are deleted with it since 0.14.0)
+
+### Performance
+- The calendar windows after the first 31 days (up to a year ahead), which only *Upcoming games* uses, are read every six hours, not with every update
+- Steam is asked only about the games shown, at most four per update, and each answer is cached on disk: found covers for a month, games without a match for a week. When Steam refuses or fails, covers wait an hour
+- The whole watchlist is looked up in one update (up to 100 movies). TMDB release days are looked up again every three days while a movie is still to come, and not at all once it is out
+
+### Internal
+- 18 new tests for the integration (Steam matching and caching, TMDB release days, the new sensors and options) and 6 for the card, including hostile titles and image addresses in the new sections
+- The demo page shows the new sections with stand-in artwork
+
 ## 0.14.0 (2026-12-21)
 
 ### Added

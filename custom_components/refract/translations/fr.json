@@ -42,16 +42,18 @@
     "step": {
       "init": {
         "title": "Options de Refract",
-        "description": "Les affiches et la section « Les plus regardés » sont facultatives. Elles nécessitent votre propre clé API TMDB gratuite et sont chargées depuis les serveurs de TMDB.",
+        "description": "Les affiches et les sections « Les plus regardés » et « Films à venir » sont facultatives. Elles nécessitent votre propre clé API TMDB gratuite et sont chargées depuis les serveurs de TMDB.",
         "data": {
           "scan_interval": "Intervalle de mise à jour (minutes)",
           "fetch_history": "Récupérer l'historique de visionnage (graphiques hebdomadaires et bilan du mois)",
-          "tmdb_api_key": "Clé API TMDB (facultative, pour les affiches et « Les plus regardés »)",
+          "steam_covers": "Jaquettes de jeux depuis Steam",
+          "tmdb_api_key": "Clé API TMDB (facultative, pour les affiches, « Les plus regardés » et « Films à venir »)",
           "remove_tmdb_key": "Supprimer la clé TMDB enregistrée"
         },
         "data_description": {
           "scan_interval": "Fréquence à laquelle tout est relu entièrement. Les changements faits dans Refract sont de toute façon pris en compte en une ou deux minutes.",
           "fetch_history": "Nécessaire pour « 7 derniers jours », « Moyenne par semaine », « Bilan du mois » et « 12 derniers mois ». L'historique est relu chaque heure, et dans les 10 minutes après qu'un élément a été marqué comme vu. Pour les grandes bibliothèques, cela peut faire beaucoup de requêtes.",
+          "steam_covers": "Les jaquettes de « Jeux à venir » sont recherchées par titre sur la boutique Steam. Les jeux absents de Steam affichent une icône. Désactivez cette option pour n'envoyer aucun titre de jeu à Steam.",
           "tmdb_api_key": "Une clé API TMDB v3 ou un jeton d'accès en lecture v4. La clé enregistrée n'est pas affichée ici : laissez le champ vide pour la conserver.",
           "remove_tmdb_key": "Désactive les affiches et les sections qui ont besoin de TMDB."
         }

@@ -93,6 +93,12 @@ async function open({ width, scale, theme = "dark", wrapYear = "never" }) {
     const svg = await page.evaluate((n) => window.__demoArt?.[n], name).catch(() => undefined);
     return svg ? route.fulfill({ contentType: "image/svg+xml", body: svg }) : route.abort();
   });
+  // ...and the stand-in covers of upcoming games for Steam's image host
+  await page.route("**/shared.akamai.steamstatic.com/**", async (route) => {
+    const appid = new URL(route.request().url()).pathname.split("/")[4];
+    const svg = await page.evaluate((n) => window.__demoArt?.[n], `steam_${appid}`).catch(() => undefined);
+    return svg ? route.fulfill({ contentType: "image/svg+xml", body: svg }) : route.abort();
+  });
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
   page.on("console", (m) => m.type() === "error" && !/Failed to load resource/.test(m.text()) && errors.push(m.text()));

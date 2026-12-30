@@ -15,6 +15,7 @@ Unofficial [Home Assistant](https://www.home-assistant.io/) integration for [Ref
 - **Sensors** for your library, watch time, streak, last 7 days, average per week, catch-up backlog, what's next and what you watched last
 - A **dashboard card** with all of that in one place, with optional posters
 - A **calendar** of upcoming episodes for the shows you follow, and the release days of the games you plan to play
+- **Upcoming movies and games**: the movies on your watchlist and the games you plan to play that are coming out, with their covers
 - Your **watchlist** as a to-do list
 - **Actions** to log what you watch from automations: mark an episode watched, log a movie, add to the watchlist and more
 
@@ -57,7 +58,7 @@ Update in **Settings → Marketplace** (or HACS on Home Assistant before 2026.11
 2. In **Settings → Marketplace**, open **Refract** and remove it. For a manual install, delete `config/custom_components/refract/` instead.
 3. Restart Home Assistant. Remove the card from your dashboards; the card file goes away with the integration.
 
-The TMDB caches stay in `config/.storage/` (`refract_posters`, `refract_tmdb_details` and `refract_tmdb_profiles`). Delete those three files if you want them gone too.
+Deleting an account also deletes its cache files in `config/.storage/` (the TMDB lookups and the Steam covers).
 
 ## Create your API key
 
@@ -102,7 +103,8 @@ Every section is also available as a card of its own (Next up, Monthly wrap, Mos
 |---|---|---|
 | Update interval | 15 min | How often everything is read again in full. Changes made in Refract show up sooner: the integration checks Refract's changes feed every minute and refreshes when something changed |
 | Fetch watch history | on | Needed for *Last 7 days*, *Average per week*, *Monthly wrap* and *Last 12 months*. The history is read again every hour, and within 10 minutes after something is marked watched. For large libraries it is many requests (200 per page); turn it off to skip them |
-| TMDB API key | empty | Optional. Adds posters and *Most watched*. See below. The saved key is not shown again: leave the field empty to keep it, or tick *Remove the saved TMDB key* |
+| Game covers from Steam | on | Covers for *Upcoming games*, looked up on the Steam store by the game's title. See [Game covers](#game-covers). Turn it off to send no game titles to Steam |
+| TMDB API key | empty | Optional. Adds posters, *Most watched* and *Upcoming movies*. See below. The saved key is not shown again: leave the field empty to keep it, or tick *Remove the saved TMDB key* |
 
 ### Posters (optional)
 
@@ -115,7 +117,15 @@ The same key also powers *Most watched*: the integration looks up the credits, g
 
 Each show is looked up once for its poster, and the episode counts and runtimes for *Still to finish* are looked up and cached too (episode counts are refreshed every few days). Everything is cached on disk. Posters are loaded from `image.tmdb.org` by your browser, and your key stays in Home Assistant. Without a key the card simply shows no posters.
 
+The key also brings *Upcoming movies*: the next 10 movies on your watchlist that are still to come out, each with its next release, the first in cinemas or the first digital release, whichever country it is in. Your whole watchlist is looked up in one update, and release days are looked up again every three days while a movie is still to come.
+
 *This product uses the TMDB API but is not endorsed or certified by TMDB.*
+
+### Game covers
+
+Refract gives a planned game's title and release day but no picture. For *Upcoming games* the integration searches the Steam store for the title and takes the game's portrait cover, but only when the name is the same and the release year agrees, so a remake or another game of the same name isn't picked by mistake. Games that aren't on Steam (console exclusives, for example) show a gamepad icon.
+
+The searches use the same public store requests as Steam's website, with no key. A few games are looked up per update, and each answer is cached on disk: found covers for a month, games without a match for a week. Covers are loaded from `shared.akamai.steamstatic.com` by your browser. Steam's store requests aren't an official API, so if Steam changes them the icons simply stay. Turn **Game covers from Steam** off in the options to stop sending game titles to Steam.
 
 ## Entities
 
@@ -124,6 +134,8 @@ Each show is looked up once for its poster, and the episode counts and runtimes 
 | `sensor.*_library_total`, `in_progress`, `watchlist`, `up_to_date`, `completed`, `movies`, `tv_shows`, `anime` | library |
 | `sensor.*_last_watched` (timestamp, with title, season and episode) | library |
 | `sensor.*_airing_this_week` (episodes airing in the next 7 days) | library |
+| `sensor.*_upcoming_games` (the next 10 planned games coming out in the next year, with a Steam cover when one was found, in the `games` attribute) | library |
+| `sensor.*_upcoming_movies` (the next 10 watchlist movies coming out in the next year, with the release day, theatrical or digital, the poster and a wide picture, in the `movies` attribute, and the ones that came to cinemas in the last two weeks in `out_now`; needs the TMDB key) | library |
 | `calendar.*_upcoming_releases` (`*_upcoming_episodes` on installs from before 0.13.0) | library |
 | `todo.*_watchlist` (items can be removed) | library |
 | `sensor.*_shows_waiting`, `sensor.*_next_up` (with `poster_url` when a TMDB key is set) | history |
@@ -174,7 +186,7 @@ To log playback from Plex, Jellyfin, Emby or Sonarr/Radarr, trigger these action
 
 ## Security
 
-The integration only talks to `getrefract.app` and, if you add a TMDB key, `api.themoviedb.org` (the card loads posters from `image.tmdb.org`). Your keys are removed from diagnostics and never written to logs, and everything the two services send back is checked before it is used. To report a vulnerability see [SECURITY.md](SECURITY.md).
+The integration only talks to `getrefract.app`, the Steam store (`store.steampowered.com` and `api.steampowered.com`, for game covers, unless you turn them off) and, if you add a TMDB key, `api.themoviedb.org`. The card loads posters from `image.tmdb.org` and game covers from `shared.akamai.steamstatic.com`. Your keys are removed from diagnostics and never written to logs, and everything these services send back is checked before it is used. To report a vulnerability see [SECURITY.md](SECURITY.md).
 
 ## Languages
 
@@ -186,6 +198,7 @@ Not translated: the card editor (the settings you click in the card configuratio
 
 - **Estimates:** Refract's history has dates but no runtimes, so *Average per week* and the catch-up time are estimated from your average runtime per item. They are marked as estimates.
 - **Last 7 days** only counts watches that have a date recorded in Refract.
+- **Upcoming games** reads Refract's calendar a year ahead. Refract gives 31 days per request, so the eleven windows after the first are read every six hours, eleven small requests on top of the regular updates.
 - **Large libraries:** library counts need the whole library (pages of 200), and the history is read hourly. All list pages of a refresh share a budget of 80 a minute, so a big library with a long history takes a little longer but stays inside Refract's limit of 120 requests a minute. A longer update interval, or turning off *Fetch watch history*, reduces requests. The changes feed adds one small request a minute per account; a refresh it starts comes at most every 2 minutes, re-reads the history at most every 10, and changes the integration doesn't use (ratings) start none. After a failed history read, the next try waits 10 minutes, then longer.
 - The response layouts of the history and calendar endpoints are parsed defensively. If a section looks wrong, please [open an issue](https://github.com/Big-Edge2297/ha-refract/issues) with a redacted sample response (remove your key and personal data).
 - Ratings and list editing aren't available through Refract's API yet.
@@ -201,6 +214,8 @@ Not translated: the card editor (the settings you click in the card configuratio
 | The card says *Refract can't be reached* | Every Refract sensor is unavailable: the integration can't reach Refract, or its key was revoked (Home Assistant then asks you to re-authenticate). The card comes back by itself. *Check the integration* (administrators) opens the integration page |
 | No *Most watched* section | Add a TMDB key in the options. It shows *Still building* while the details are collected, which takes a few updates |
 | No posters | Add a TMDB key in the options, wait for the next update, and check `show_posters` isn't `false` |
+| No *Upcoming movies* section | It needs a TMDB key in the options. Only movies on your watchlist with a release still ahead are listed |
+| A game has an icon instead of a cover | The game isn't on Steam, or its name or year there differs from Refract's. Games without a match are tried again after a week |
 | Posters and *Most watched* stopped | A repair *TMDB rejected your API key* appears under **Settings → System → Repairs**. Open it, enter a new key (or leave it empty to turn TMDB off), and it is applied right away |
 | Setup says the key is rejected | Check it was copied in full (it starts with `rfk_`) and wasn't revoked |
 

@@ -14,6 +14,7 @@ const LABELS: Record<string, string> = {
   duration_format: "Duration format",
   queue_length: "Catch-up rows",
   airing_length: "Airing rows",
+  upcoming_length: "Upcoming rows",
   fun_stat: "Show fun stat",
   fun_stat_mode: "Fun stat",
   show_hero: "Watch time summary",
@@ -33,6 +34,8 @@ const LABELS: Record<string, string> = {
   show_next_up: "Next up",
   show_catchup: "Catch-up backlog",
   show_airing: "Airing this week",
+  show_upcoming_movies: "Upcoming movies",
+  show_upcoming_games: "Upcoming games",
   show_posters: "Posters",
   show_actions: "Show “Mark watched” button",
   confirm_actions: "Ask before marking watched",
@@ -57,12 +60,15 @@ const SECTION_NAMES: Record<SectionId, string> = {
   next_up: LABELS.show_next_up,
   catchup: LABELS.show_catchup,
   airing: LABELS.show_airing,
+  upcoming_movies: LABELS.show_upcoming_movies,
+  upcoming_games: LABELS.show_upcoming_games,
 };
 
 const HELPERS: Record<string, string> = {
   entity: "Pick any entity of your Refract account. The card finds the rest.",
   show_actions: "Needs an API key that can mark episodes watched.",
-  show_posters: "Needs a TMDB API key in the Refract integration options.",
+  show_posters: "Needs a TMDB API key in the Refract integration options. Game covers come from Steam.",
+  show_upcoming_movies: "Needs a TMDB API key in the Refract integration options.",
   show_last_7_days: "Needs watch history turned on in the integration options.",
   show_top_picks: "Needs a TMDB API key in the Refract integration options.",
   show_monthly_wrap: "Needs watch history turned on in the integration options. Genres and firsts need a TMDB API key.",
@@ -99,6 +105,7 @@ const buildSchema = (custom: boolean, compact = false) => [
       { name: "library_style", selector: select([option("bar", "Compact bar"), option("list", "Breakdown list")]) },
       { name: "queue_length", selector: { number: { min: 1, max: 20, mode: "box" } } },
       { name: "airing_length", selector: { number: { min: 1, max: 20, mode: "box" } } },
+      { name: "upcoming_length", selector: { number: { min: 1, max: 20, mode: "box" } } },
     ],
   },
   ...(custom
@@ -126,6 +133,8 @@ const buildSchema = (custom: boolean, compact = false) => [
               { name: "show_next_up", selector: { boolean: {} } },
               { name: "show_catchup", selector: { boolean: {} } },
               { name: "show_airing", selector: { boolean: {} } },
+              { name: "show_upcoming_movies", selector: { boolean: {} } },
+              { name: "show_upcoming_games", selector: { boolean: {} } },
             ],
           },
         {
@@ -230,6 +239,8 @@ const SECTION_FIELDS: Record<SectionId, string[]> = {
   next_up: ["show_posters", "show_backdrops", "show_actions", "confirm_actions"],
   catchup: ["queue_length", "show_posters"],
   airing: ["airing_length"],
+  upcoming_movies: ["upcoming_length", "show_posters"],
+  upcoming_games: ["upcoming_length", "show_posters"],
 };
 
 @defineOnce(EDITOR_TYPE)

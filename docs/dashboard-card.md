@@ -21,6 +21,8 @@ The dashboard card that ships with the [Refract integration](https://github.com/
 | **Next up** | The show (with poster), episode number and name, progress through aired episodes, premiere or finale badges and an optional **Mark watched** button. A show with nothing left to watch is skipped. Tap a show in the catch-up backlog to show it here instead | history |
 | **Catch-up backlog** | How many aired episodes are waiting across all your shows, an estimate of the time, and a row for each backlog. The bar shows how many of that show's aired episodes you have already watched, like the Next up bar, so it is never full while episodes are waiting; the number is how many are waiting | history |
 | **Airing this week** | Episodes airing in the next 7 days for the shows you follow, with premiere and finale pills and the air time when Refract knows it | library |
+| **Upcoming movies** | The next 10 movies on your watchlist coming out in the next year, soonest first: the poster, the release day, whether it is in theaters or digital, and a countdown ("in 9 days"). A release within a week is highlighted. See [Upcoming movies and games](#upcoming-movies-and-games) | library + TMDB key |
+| **Upcoming games** | The next 10 games you plan to play coming out in the next year, with their Steam cover (or a gamepad icon), the release day and a countdown. A game out today says *Out today* | library |
 
 Sections hide themselves when their sensors don't exist, so a read-only API key still gives a clean card.
 
@@ -47,6 +49,8 @@ Besides the full card, every section is also available as a card of its own, so 
 | `custom:refract-next-up-card` | Next up | `show_posters`, `show_backdrops`, `show_actions`, `confirm_actions` |
 | `custom:refract-catch-up-card` | Catch-up backlog | `queue_length`, `show_posters` |
 | `custom:refract-airing-card` | Airing this week | `airing_length` |
+| `custom:refract-upcoming-movies-card` | Upcoming movies | `upcoming_length`, `show_posters` |
+| `custom:refract-upcoming-games-card` | Upcoming games | `upcoming_length`, `show_posters` |
 
 ```yaml
 type: custom:refract-next-up-card
@@ -115,6 +119,14 @@ The *Year heatmap* (titled *Last 12 months* on the card) is a calendar of the la
 On a narrow card, such as a phone, the squares keep a readable size and the calendar scrolls sideways. It starts at the latest weeks, so you scroll back to see the earlier months. A wide card shows the whole year at once.
 
 It is built from the same per-day data as the monthly wrap (the running month and up to 12 finished months), so it needs **Fetch watch history** and no TMDB key. It is part of the Full layout and not shown in Compact; in the Custom layout, `show_year_heatmap` switches it on or off. As a card of its own it is `custom:refract-year-heatmap-card`.
+
+## Upcoming movies and games
+
+**Upcoming movies** lists the next 10 movies on your Refract watchlist with a release still ahead, up to a year out. For each one the integration asks TMDB for its release days and shows the next one: the first release in cinemas anywhere, or the first digital release once the movie is already in cinemas. A movie TMDB has no such dates for shows TMDB's own release day, without *In theaters* or *Digital*. It needs a TMDB key, like the posters; without one the section isn't there.
+
+**Upcoming games** lists the next 10 games you plan to play that come out in the next year, from Refract's calendar (the same release days as in the calendar entity). Refract has no pictures of games, so the covers come from the Steam store: see [Game covers](../README.md#game-covers). A game that isn't on Steam, or whose name or year differs there, shows a gamepad icon instead.
+
+Both show 5 rows before *Show all* (`upcoming_length`), and `show_posters: false` turns the posters and covers off.
 
 ## Posters
 
@@ -221,6 +233,7 @@ Cards from before 0.4.4 that have no `layout` but hide sections or set a `sectio
 | `fun_stat_mode` | `rotate` | `rotate` (changes daily through every comparison that applies), or pick one: `months`, `workweeks`, `lotr`, `flights`, `sleep`, `movies`, `seasons`, `marathons`, `moon` or `imdb` |
 | `queue_length` | `5` | Catch-up rows shown before "Show all" |
 | `airing_length` | `5` | "Airing this week" rows shown before "Show all" |
+| `upcoming_length` | `5` | "Upcoming movies" and "Upcoming games" rows shown before "Show all" |
 | `section_order` | see above | Order of the sections under the header (list of section names). Only used by `layout: custom` |
 | `show_hero` | `true` | Watch time summary and fun stat |
 | `show_watch_time` | `true` | Time spent (the split of the time between TV shows, movies, anime and games) |
@@ -237,8 +250,10 @@ Cards from before 0.4.4 that have no `layout` but hide sections or set a `sectio
 | `show_next_up` | `true` | Next up tile |
 | `show_catchup` | `true` | Catch-up backlog |
 | `show_airing` | `true` | Airing this week |
+| `show_upcoming_movies` | `true` | Upcoming movies (needs a TMDB key in the integration options) |
+| `show_upcoming_games` | `true` | Upcoming games |
 | `top_picks_items` | all six | Tiles of Most watched, in order: `actor`, `director`, `writer`, `decade`, `genre`, `country`. Only used by `layout: custom` |
-| `show_posters` | `true` | Posters (needs a TMDB key in the integration options) |
+| `show_posters` | `true` | Posters (needs a TMDB key in the integration options) and the Steam covers of upcoming games |
 | `show_backdrops` | `true` | A blurred poster behind Next up and behind the moments page of the wrap (needs posters) |
 | `show_actions` | `false` | Show the "Mark watched" button on the next up tile |
 | `confirm_actions` | `true` | Ask for a second tap before marking watched |
@@ -250,7 +265,7 @@ Cards from before 0.4.4 that have no `layout` but hide sections or set a `sectio
 | `color_accent` | `#6250d6` | Progress bars, streak and next up highlight |
 | `entities` | | Manual overrides for discovery, see below |
 
-The `show_*` section switches (`show_hero` to `show_airing`) only apply to `layout: custom`. `show_posters`, `show_actions` and `confirm_actions` work in every layout.
+The `show_*` section switches (`show_hero` to `show_upcoming_games`) only apply to `layout: custom`. `show_posters`, `show_actions` and `confirm_actions` work in every layout.
 
 ### Options from earlier versions
 
@@ -298,7 +313,7 @@ entities:
   stats_streak_current_days: sensor.my_streak
 ```
 
-The keys are `library_total`, `completed`, `in_progress`, `watchlist`, `up_to_date`, `movies`, `tv_shows`, `anime`, `last_watched`, `shows_waiting`, `next_up`, `username`, `catch_up`, `last_7_days`, `average_per_week`, `airing_this_week`, `top_picks`, `monthly_wrap`, `still_to_finish`, `stats_anime_episodes_watched`, `stats_anime_titles`, `stats_games_played`, `stats_games_play_minutes`, `stats_movies_watched`, `stats_shows_episodes_watched`, `stats_shows_titles`, `stats_streak_current_days`, `stats_streak_longest_days`, `stats_watch_time_anime_minutes`, `stats_watch_time_movies_minutes`, `stats_watch_time_shows_minutes`, `stats_watch_time_total_minutes`.
+The keys are `library_total`, `completed`, `in_progress`, `watchlist`, `up_to_date`, `movies`, `tv_shows`, `anime`, `last_watched`, `shows_waiting`, `next_up`, `username`, `catch_up`, `last_7_days`, `average_per_week`, `airing_this_week`, `upcoming_movies`, `upcoming_games`, `top_picks`, `monthly_wrap`, `still_to_finish`, `stats_anime_episodes_watched`, `stats_anime_titles`, `stats_games_played`, `stats_games_play_minutes`, `stats_movies_watched`, `stats_shows_episodes_watched`, `stats_shows_titles`, `stats_streak_current_days`, `stats_streak_longest_days`, `stats_watch_time_anime_minutes`, `stats_watch_time_movies_minutes`, `stats_watch_time_shows_minutes`, `stats_watch_time_total_minutes`.
 
 ### Several accounts
 

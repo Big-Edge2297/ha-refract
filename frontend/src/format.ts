@@ -362,3 +362,37 @@ export function timeOfDay(iso: string, lang: string, timeZone?: string, hour12?:
     return undefined;
   }
 }
+
+// ------------------------------------------------------------- countdowns
+
+const relativeFormats = new Map<string, Intl.RelativeTimeFormat>();
+
+/** Whole days from one `YYYY-MM-DD` to another (negative when `to` is earlier). */
+export function daysBetween(from: string, to: string): number {
+  const a = Date.parse(`${from}T00:00:00Z`);
+  const b = Date.parse(`${to}T00:00:00Z`);
+  return Number.isFinite(a) && Number.isFinite(b) ? Math.round((b - a) / 86_400_000) : NaN;
+}
+
+/**
+ * How far off a release is, in the user's language: "tomorrow", "in 9 days", "in 5 weeks",
+ * "in 4 months". Days up to two weeks, then weeks up to about two months, then months.
+ */
+export function countdown(days: number, lang: string): string {
+  let value = days;
+  let unit: Intl.RelativeTimeFormatUnit = "day";
+  if (days >= 60) {
+    value = Math.round(days / 30.44);
+    unit = "month";
+  } else if (days >= 14) {
+    value = Math.round(days / 7);
+    unit = "week";
+  }
+  try {
+    let format = relativeFormats.get(lang);
+    if (!format) relativeFormats.set(lang, (format = new Intl.RelativeTimeFormat(lang, { numeric: "auto" })));
+    return format.format(value, unit);
+  } catch {
+    return `+${days}d`;
+  }
+}

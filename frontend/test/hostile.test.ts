@@ -17,6 +17,7 @@ const { RefractStatsCard } = await import("../src/refract-stats-card");
 await import("../src/editor");
 const { SECTION_CARDS } = await import("../src/section-cards");
 const { makeHass, PREFIX, states: baseStates } = await import("./fixture");
+const { isoDay } = await import("../src/format");
 const { discover, accountName } = await import("../src/discovery");
 
 type Card = InstanceType<typeof RefractStatsCard>;
@@ -24,7 +25,7 @@ const ENTITY = `sensor.${PREFIX}next_up`;
 
 const XSS = `<img src=x onerror="window.__pwn=1"><script>window.__pwn=2</script><svg onload=alert(1)>"'\`{{ states('x') }}‮${"A".repeat(3000)}`;
 const TEXT_KEYS = new Set(["title", "name", "friendly_name", "original_title", "description", "text", "label"]);
-const URL_KEYS = new Set(["poster", "photo", "poster_url", "backdrop"]);
+const URL_KEYS = new Set(["poster", "photo", "poster_url", "backdrop", "cover"]);
 
 function hostile(value: any, urlVal: string, key = ""): any {
   if (Array.isArray(value)) return value.map((v) => hostile(v, urlVal, key));
@@ -50,6 +51,12 @@ function hostileStates(urlVal: string) {
   ];
   states[`sensor.${PREFIX}next_up`].attributes.poster_url = urlVal;
   for (const s of states[`sensor.${PREFIX}catch_up`].attributes.shows) s.poster_url = urlVal;
+  // upcoming movies and games (0.15.0): titles, kinds and image addresses from the integration
+  const soon = isoDay(new Date(Date.now() + 3 * 86_400_000), "UTC");
+  states[`sensor.${PREFIX}upcoming_movies`] = { entity_id: "m", state: "2", attributes: { movies: [
+    { title: XSS, date: soon, kind: XSS, poster: urlVal }, { title: XSS, date: XSS, kind: "theatrical", poster: urlVal },
+  ] } };
+  states[`sensor.${PREFIX}upcoming_games`] = { entity_id: "g", state: "1", attributes: { games: [{ title: XSS, date: soon, cover: urlVal }] } };
   return states;
 }
 

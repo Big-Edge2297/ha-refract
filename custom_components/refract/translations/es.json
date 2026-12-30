@@ -42,16 +42,18 @@
     "step": {
       "init": {
         "title": "Opciones de Refract",
-        "description": "Los pósteres y la sección «Lo más visto» son opcionales. Necesitan tu propia clave de API de TMDB gratuita y se cargan desde los servidores de TMDB.",
+        "description": "Los pósteres y las secciones «Lo más visto» y «Próximas películas» son opcionales. Necesitan tu propia clave de API de TMDB gratuita y se cargan desde los servidores de TMDB.",
         "data": {
           "scan_interval": "Intervalo de actualización (minutos)",
           "fetch_history": "Obtener el historial de visualización (gráficos semanales y resumen mensual)",
-          "tmdb_api_key": "Clave de API de TMDB (opcional, para pósteres y «Lo más visto»)",
+          "steam_covers": "Portadas de juegos de Steam",
+          "tmdb_api_key": "Clave de API de TMDB (opcional, para pósteres, «Lo más visto» y «Próximas películas»)",
           "remove_tmdb_key": "Quitar la clave de TMDB guardada"
         },
         "data_description": {
           "scan_interval": "Cada cuánto se vuelve a leer todo por completo. Los cambios hechos en Refract se recogen de todos modos en uno o dos minutos.",
           "fetch_history": "Necesario para «Últimos 7 días», «Promedio semanal», «Resumen mensual» y «Últimos 12 meses». El historial se vuelve a leer cada hora, y en menos de 10 minutos tras marcar algo como visto. En bibliotecas grandes pueden ser muchas peticiones.",
+          "steam_covers": "Las portadas de «Próximos juegos» se buscan por título en la tienda de Steam. Los juegos que no están en Steam muestran un icono. Desactívalo para no enviar títulos de juegos a Steam.",
           "tmdb_api_key": "Una clave de API v3 de TMDB o un token de acceso de lectura v4. La clave guardada no se muestra aquí: deja el campo vacío para conservarla.",
           "remove_tmdb_key": "Desactiva los pósteres y las secciones que necesitan TMDB."
         }

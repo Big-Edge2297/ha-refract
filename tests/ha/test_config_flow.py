@@ -6,7 +6,7 @@ from homeassistant.config_entries import SOURCE_REAUTH, SOURCE_USER
 from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.refract.const import CONF_API_KEY, CONF_FETCH_HISTORY, CONF_SCAN_INTERVAL, CONF_TMDB_API_KEY, DOMAIN
+from custom_components.refract.const import CONF_API_KEY, CONF_FETCH_HISTORY, CONF_SCAN_INTERVAL, CONF_STEAM_COVERS, CONF_TMDB_API_KEY, DOMAIN
 
 from .conftest import mock_refract, mock_tmdb, setup_entry
 from .refract_data import API, KEY, ME, TMDB, TMDB_KEY
@@ -84,6 +84,6 @@ async def test_options_check_the_tmdb_key_before_saving_it(hass, refract_api, en
     )
     await hass.async_block_till_done()
     assert good["type"] is FlowResultType.CREATE_ENTRY
-    assert entry.options == {CONF_SCAN_INTERVAL: 20, CONF_FETCH_HISTORY: False, CONF_TMDB_API_KEY: TMDB_KEY}
+    assert entry.options == {CONF_SCAN_INTERVAL: 20, CONF_FETCH_HISTORY: False, CONF_STEAM_COVERS: True, CONF_TMDB_API_KEY: TMDB_KEY}
     assert hass.states.get("sensor.refract_codex_top_picks") is not None, "saving options reloaded the integration"
     assert hass.states.get("sensor.refract_codex_last_7_days") is None or hass.states.get("sensor.refract_codex_last_7_days").state == "unavailable", "history is off now"

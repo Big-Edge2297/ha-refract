@@ -25,6 +25,7 @@ CONF_API_KEY = "api_key"
 CONF_SCAN_INTERVAL = "scan_interval"
 CONF_FETCH_HISTORY = "fetch_history"
 CONF_TMDB_API_KEY = "tmdb_api_key"
+CONF_STEAM_COVERS = "steam_covers"  # covers of upcoming games from the Steam store (on unless turned off)
 DEFAULT_SCAN_INTERVAL = 15  # minutes
 MIN_SCAN_INTERVAL = 5
 MAX_SCAN_INTERVAL = 240
@@ -43,6 +44,10 @@ FEED_REFRESH_GAP_SECONDS = 120
 HISTORY_FEED_MINUTES = 10
 FEED_MAX_PAGES = 10
 FEED_PAUSE_MINUTES = 30  # after the feed is switched off (503) or keeps failing
+# "Upcoming games" looks past the 31 days of the main calendar read: the next two windows are read again
+# at most this often (release days rarely move), and after a failure no sooner than the second value
+LATER_CALENDAR_MINUTES = 360
+LATER_CALENDAR_RETRY_MINUTES = 30
 
 TMDB_KEY_URL = "https://www.themoviedb.org/settings/api"  # where a TMDB API key is created
 TMDB_API_BASE = "https://api.themoviedb.org/3"
@@ -64,3 +69,4 @@ def missing_permissions_issue_id(entry_id: str) -> str:
 
 
 TMDB_IMAGE_BASE = "https://image.tmdb.org/t/p/w185"  # posters and profile photos
+TMDB_BACKDROP_BASE = "https://image.tmdb.org/t/p/w780"  # wide pictures of upcoming movies

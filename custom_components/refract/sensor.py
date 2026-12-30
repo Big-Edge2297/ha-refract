@@ -304,6 +304,25 @@ SENSORS: tuple[RefractSensorDescription, ...] = (
         attrs_fn=lambda d: {"episodes": d["airing"]},
     ),
     RefractSensorDescription(
+        key="upcoming_movies",
+        name="Upcoming movies",
+        icon="mdi:movie-open-star",
+        scope=SCOPE_LIBRARY,
+        native_unit_of_measurement="movies",
+        value_fn=lambda d: len(d.get("upcoming_movies") or []),
+        attrs_fn=lambda d: {"movies": d.get("upcoming_movies") or [], "out_now": d.get("out_now_movies") or []},
+        needs_tmdb=True,
+    ),
+    RefractSensorDescription(
+        key="upcoming_games",
+        name="Upcoming games",
+        icon="mdi:gamepad-variant",
+        scope=SCOPE_LIBRARY,
+        native_unit_of_measurement="games",
+        value_fn=lambda d: len(d.get("upcoming_games") or []),
+        attrs_fn=lambda d: {"games": d.get("upcoming_games") or []},
+    ),
+    RefractSensorDescription(
         key="monthly_wrap",
         name="Monthly wrap",
         icon="mdi:calendar-star",
@@ -368,7 +387,7 @@ class RefractSensor(RefractEntity, SensorEntity):
     entity_description: RefractSensorDescription
     _unrecorded_attributes = frozenset(
         {
-            "items", "days", "shows", "episodes", "actor", "director", "writer", "decade", "genre", "country",
+            "items", "days", "shows", "episodes", "movies", "out_now", "games", "actor", "director", "writer", "decade", "genre", "country",
             # the wraps: large, and rebuilt after every watch; the state and `month` are enough for history
             "months", "years", "pending", "firsts_ready",
         }
