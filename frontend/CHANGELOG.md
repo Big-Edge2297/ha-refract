@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.15.1 (2027-01-01)
+
+- **Changed:** the card knows the new `upcoming_episodes` sensor (for dashboards that use it; the card itself shows no new section)
+- **Internal:** the yearly wrap arrow test no longer depends on the year it runs in
+
 ## 0.15.0 (2026-12-30)
 
 - **Added:** *Upcoming movies* and *Upcoming games* sections, each also a card of its own, with posters or Steam covers (a movie or gamepad icon without one), the release day, *In theaters* or *Digital* for movies, and a countdown in your language; a release within a week is highlighted

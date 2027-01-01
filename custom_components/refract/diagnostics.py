@@ -84,7 +84,7 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: Refract
         "steam": coordinator.steam.stats() if coordinator.steam else {"enabled": False},
         "upcoming": {
             kind: None if (coordinator.data or {}).get(f"upcoming_{kind}") is None else len(coordinator.data[f"upcoming_{kind}"])
-            for kind in ("movies", "games")
+            for kind in ("movies", "games", "episodes")
         },
         "coordinator": _summary(coordinator),
     }

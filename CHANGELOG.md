@@ -2,6 +2,18 @@
 
 All notable changes to the Refract integration and its dashboard card.
 
+## 0.15.1 (2027-01-01)
+
+### Added
+- **Upcoming episodes** sensor, `sensor.*_upcoming_episodes`: the next 20 entries of the shows you follow, up to a year ahead, in `episodes`, and in `new_seasons` the seasons that start after those. A season that comes out on one day is one entry (`first` to `last`, `count` episodes). Each has the local day, the air time when Refract knows it and, with a TMDB key, a wide picture of the show (`backdrop`)
+
+### Performance
+- The episodes come from the calendar windows *Upcoming games* already reads: no extra requests to Refract. TMDB is asked once per show, again after a month (three days while it has no picture), cached on disk
+
+### Internal
+- 8 new tests for the sensor and its picture cache
+- The card test of the yearly wrap's arrows runs on a fixed day: it expected 2026 to be the running year, and failed from 1 January 2027 on
+
 ## 0.15.0 (2026-12-30)
 
 ### Added

@@ -134,6 +134,7 @@ The searches use the same public store requests as Steam's website, with no key.
 | `sensor.*_library_total`, `in_progress`, `watchlist`, `up_to_date`, `completed`, `movies`, `tv_shows`, `anime` | library |
 | `sensor.*_last_watched` (timestamp, with title, season and episode) | library |
 | `sensor.*_airing_this_week` (episodes airing in the next 7 days) | library |
+| `sensor.*_upcoming_episodes` (the next 20 entries of your shows, up to a year ahead, in `episodes`, and the seasons that start later in `new_seasons`; a season out on one day is one entry; with a wide picture when a TMDB key is set) | library |
 | `sensor.*_upcoming_games` (the next 10 planned games coming out in the next year, with a Steam cover when one was found, in the `games` attribute) | library |
 | `sensor.*_upcoming_movies` (the next 10 watchlist movies coming out in the next year, with the release day, theatrical or digital, the poster and a wide picture, in the `movies` attribute, and the ones that came to cinemas in the last two weeks in `out_now`; needs the TMDB key) | library |
 | `calendar.*_upcoming_releases` (`*_upcoming_episodes` on installs from before 0.13.0) | library |

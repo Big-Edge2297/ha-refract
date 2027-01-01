@@ -11,7 +11,7 @@ import re
 import sys
 from collections import Counter
 from collections.abc import Iterable, Iterator
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone, tzinfo
 from typing import Any
 
 
@@ -1423,6 +1423,7 @@ UPCOMING_GAME_WINDOWS = 12  # twelve windows: a year ahead, like the movies
 UPCOMING_GAME_DAYS = CALENDAR_WINDOW_DAYS * UPCOMING_GAME_WINDOWS
 UPCOMING_LIMIT = 10  # the next ten only: a long list would make the sections very tall
 UPCOMING_MOVIE_LIMIT = UPCOMING_LIMIT
+UPCOMING_EPISODE_LIMIT = 20  # weekly shows fill ten lines within days
 ALL_COUNTRIES = "*"
 # TMDB release types: 2 limited theatrical, 3 theatrical, 4 digital
 _THEATRICAL_TYPES = (2, 3)
@@ -1597,6 +1598,88 @@ def build_upcoming_games(
         for g in sorted(found.values(), key=lambda g: (g["date"], g["title"].lower()))
     ]
     return out[:limit]
+
+
+def _episode_lines(payloads: list[Any], tz: tzinfo | None) -> list[dict[str, Any]]:
+    """One line per show, season and day, from one or more calendar windows, soonest first.
+
+    A season that comes out on one day is one line (`first` to `last`, `count` episodes). The day is the
+    local one (`tz`) when Refract knows the air time, else the day Refract gives.
+    """
+    lines: dict[tuple[str, int | None, str], dict[str, Any]] = {}
+    numbers: dict[tuple[str, int | None, str], set[int]] = {}
+    for payload in payloads:
+        for ep in parse_calendar(payload):
+            at = None
+            if ep["air_at"]:
+                try:
+                    at = datetime.fromisoformat(ep["air_at"])
+                except ValueError:
+                    at = None
+                if at is not None:
+                    at = at if at.tzinfo else at.replace(tzinfo=timezone.utc)
+                    at = at.astimezone(tz)
+            day = at.date().isoformat() if at is not None else ep["date"]
+            show = _short(str(ep["show"]), 120)
+            key = (show, ep["season"], day)
+            line = lines.get(key)
+            if line is None:
+                line = lines[key] = {
+                    "show": show,
+                    "season": ep["season"],
+                    "first": None,
+                    "last": None,
+                    "count": 0,
+                    "date": day,
+                    "air_at": None,
+                    "tmdb_id": ep["tmdb_id"],
+                }
+                numbers[key] = set()
+            start = at.isoformat() if at is not None else None
+            if start and (line["air_at"] is None or start < line["air_at"]):
+                line["air_at"] = start
+            number = ep["number"]
+            if number is None:
+                line["count"] = max(line["count"], 1)
+                continue
+            numbers[key].add(number)
+            line["first"], line["last"] = min(numbers[key]), max(numbers[key])
+            line["count"] = len(numbers[key])
+    return sorted(lines.values(), key=lambda e: (e["date"], e["air_at"] or "", e["show"].lower()))
+
+
+def _same_episodes(a: dict[str, Any], b: dict[str, Any]) -> bool:
+    if (a["show"], a["season"]) != (b["show"], b["season"]):
+        return False
+    if a["first"] is None or b["first"] is None:
+        return a["date"] == b["date"]
+    return a["first"] <= b["last"] and b["first"] <= a["last"]
+
+
+def upcoming_episode_lines(
+    payloads: list[Any], today: date, tz: tzinfo | None = None, before: list[dict[str, Any]] | None = None
+) -> list[dict[str, Any]]:
+    """Every episode line from today to a year ahead.
+
+    `before` is what the last update gave: an episode that airs after midnight here can belong to
+    yesterday in Refract's calendar, which then no longer has it on the day itself, so today's lines
+    that are suddenly gone are kept until the day is over.
+    """
+    first, end = today.isoformat(), (today + timedelta(days=UPCOMING_GAME_DAYS - 1)).isoformat()
+    lines = _episode_lines(payloads, tz)
+    gone = [
+        old for old in before or [] if old["date"] == first and not any(_same_episodes(old, line) for line in lines)
+    ]
+    lines = [line for line in lines + gone if first <= line["date"] <= end]
+    return sorted(lines, key=lambda e: (e["date"], e["air_at"] or "", e["show"].lower()))
+
+
+def build_upcoming_episodes(
+    lines: list[dict[str, Any]], limit: int = UPCOMING_EPISODE_LIMIT, later: int = UPCOMING_LIMIT
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """The next lines, and the first episodes of the seasons that start after those."""
+    premieres = [e for e in lines[limit:] if e["first"] == 1 and (e["season"] or 0) > 0]
+    return lines[:limit], premieres[:later]
 
 
 def steam_lookups(payloads: list[Any], today: date, limit: int = UPCOMING_LIMIT) -> list[dict[str, Any]]:

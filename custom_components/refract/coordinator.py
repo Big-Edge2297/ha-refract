@@ -24,6 +24,7 @@ from .analytics import (
     build_finish,
     build_top_picks,
     build_out_now_movies,
+    build_upcoming_episodes,
     build_upcoming_games,
     build_upcoming_movies,
     build_wraps,
@@ -40,6 +41,7 @@ from .analytics import (
     poster_candidates,
     steam_lookups,
     upcoming,
+    upcoming_episode_lines,
     upcoming_movie_ids,
     watch_counts,
     weekly_series,
@@ -139,6 +141,7 @@ class RefractCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.steam = steam
         # the calendar windows after the first 31 days, for "Upcoming games": (when read, the windows)
         self._later_calendar: tuple[float, date, list[Any]] | None = None
+        self._episode_lines: list[dict[str, Any]] = []  # of the last update, see upcoming_episode_lines
         self._history: dict[str, Any] | None = None
         self._history_stale = False
         self._denied: dict[str, float] = {}  # scope -> when to ask again after a 403
@@ -452,7 +455,7 @@ class RefractCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     async def _async_later_calendar(self, today: date) -> list[Any]:
         """The calendar windows after the first 31 days, up to a year ahead, read every few hours.
 
-        Only "Upcoming games" uses them. A failure keeps what was read before (or nothing) and is not
+        Only "Upcoming games" and "Upcoming episodes" use them. A failure keeps what was read before (or nothing) and is not
         a failed update: the rest of the card doesn't depend on it.
         """
         now = time.monotonic()
@@ -475,7 +478,9 @@ class RefractCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return windows
 
     async def _async_upcoming(self, library: list[dict[str, Any]], calendar: Any, readable: set[str], today: date) -> dict[str, Any]:
-        """Watchlist movies (release days from TMDB) and planned games (from the calendar) still to come."""
+        """What is still to come: watchlist movies (release days from TMDB), and planned games and episodes (from the calendar)."""
+        episodes: list[dict[str, Any]] | None = None
+        new_seasons: list[dict[str, Any]] = []
         games: list[dict[str, Any]] | None = None
         if "calendar" in readable:
             payloads = [calendar, *await self._async_later_calendar(today)]
@@ -485,13 +490,22 @@ class RefractCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 await self.steam.async_lookup(wanted, today)
                 covers = self.steam.covers([g["key"] for g in wanted])
             games = build_upcoming_games(payloads, today, covers)
+            self._episode_lines = upcoming_episode_lines(payloads, today, dt_util.DEFAULT_TIME_ZONE, self._episode_lines)
+            episodes, new_seasons = build_upcoming_episodes(self._episode_lines)
+            listed = episodes + new_seasons
+            wide: dict[int, str] = {}
+            if self.tmdb:
+                wide = await self.tmdb.async_backdrops([e["tmdb_id"] for e in listed if e["tmdb_id"] is not None], today)
+            episodes, new_seasons = (
+                [{**e, "backdrop": wide.get(e["tmdb_id"])} for e in part] for part in (episodes, new_seasons)
+            )
         movies: list[dict[str, Any]] | None = None
         out_now: list[dict[str, Any]] = []
         if self.tmdb:
             releases = await self.tmdb.async_releases(upcoming_movie_ids(library), ALL_COUNTRIES, today)
             movies = build_upcoming_movies(library, releases, today, TMDB_IMAGE_BASE, backdrop_base=TMDB_BACKDROP_BASE)
             out_now = build_out_now_movies(library, releases, today, TMDB_IMAGE_BASE, TMDB_BACKDROP_BASE)
-        return {"movies": movies, "out_now": out_now, "games": games}
+        return {"movies": movies, "out_now": out_now, "games": games, "episodes": episodes, "new_seasons": new_seasons}
 
     async def _async_update_data(self) -> dict[str, Any]:
         self._refreshing = True
@@ -704,6 +718,8 @@ class RefractCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "upcoming_movies": upcoming_titles["movies"],
             "out_now_movies": upcoming_titles["out_now"],
             "upcoming_games": upcoming_titles["games"],
+            "upcoming_episodes": upcoming_titles["episodes"],
+            "new_seasons": upcoming_titles["new_seasons"],
             "up_next": up_next,
             "stats": stats or {},
             "posters": posters,

@@ -339,7 +339,7 @@ async def test_the_upcoming_games_sensor_lists_three_months_with_steam_covers(ha
     starts = sorted(c[1].query["start"] for c in calls(aioclient_mock, f"{API}/calendar"))
     assert len(starts) == 12 and starts[:3] == ["2026-12-30", "2027-01-30", "2027-03-02"] and starts[-1] == "2027-12-06", "a year ahead"
     diag = await get_diagnostics(hass, entry)
-    assert diag["upcoming"] == {"movies": None, "games": 4} and diag["steam"]["found"] == 1
+    assert diag["upcoming"] == {"movies": None, "games": 4, "episodes": 0} and diag["steam"]["found"] == 1
     assert len(calls(aioclient_mock, STEAM_SEARCH_URL)) == 4, "four games, four at most a refresh"
 
 

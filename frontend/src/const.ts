@@ -25,6 +25,7 @@ export const SENSOR_KEYS = [
   "last_7_days",
   "average_per_week",
   "airing_this_week",
+  "upcoming_episodes",
   "upcoming_movies",
   "upcoming_games",
   "top_picks",

@@ -25,6 +25,7 @@ from .const import (
     LOGGER,
     MAX_RESPONSE_BYTES,
     TMDB_API_BASE,
+    TMDB_BACKDROP_BASE,
     TMDB_IMAGE_BASE,
     USER_AGENT,
     tmdb_issue_id,
@@ -57,6 +58,8 @@ _MAX_PAUSE = 3600
 # up again after a few days; one already out in every way stays as it is.
 _RELEASES_PER_REFRESH = 100  # a whole watchlist in one update, like the details
 _RELEASE_DAYS = 3
+_BACKDROP_DAYS = 30  # a show's wide picture is looked up again after this
+_NO_BACKDROP_DAYS = 3  # and sooner when TMDB had none yet
 _REGION_RE = re.compile(r"^(?:[A-Z]{2}|\*)\Z")
 
 _POSTER_KEY = re.compile(r"^\d{1,10}\Z")
@@ -118,11 +121,11 @@ _PROFILE_KEEP_DAYS = 60
 
 
 # Kinds added after 0.14.0 have no shared file to start from
-_NEW_STORE = {"releases": f"{DOMAIN}_tmdb_releases"}
+_NEW_STORE = {"releases": f"{DOMAIN}_tmdb_releases", "backdrops": f"{DOMAIN}_tmdb_backdrops"}
 
 
 def store_key(kind: str, entry_id: str | None) -> str:
-    """The cache file name of one kind (posters, details, profiles, releases) for one account."""
+    """The cache file name of one kind (posters, details, profiles, releases, backdrops) for one account."""
     base = _LEGACY_STORE.get(kind) or _NEW_STORE[kind]
     return f"{base}_{entry_id}" if entry_id else base
 
@@ -160,6 +163,8 @@ class TmdbClient:
         self._profiles: dict[str, dict[str, Any]] = {}
         self._releases_store: Store[dict[str, dict[str, Any]]] = Store(hass, _STORE_VERSION, store_key("releases", entry_id))
         self._releases: dict[str, dict[str, Any]] = {}
+        self._backdrops_store: Store[dict[str, dict[str, str]]] = Store(hass, _STORE_VERSION, store_key("backdrops", entry_id))
+        self._backdrops: dict[str, dict[str, str]] = {}
         self.profiles_version = 0  # goes up whenever a profile changes (the wraps are rebuilt then)
         self._pruned_on: date | None = None
         self._disabled = False
@@ -246,6 +251,7 @@ class TmdbClient:
             "details": (self._details_store, lambda: self._details),
             "profiles": (self._profile_store, lambda: self._profiles),
             "releases": (self._releases_store, lambda: self._releases),
+            "backdrops": (self._backdrops_store, lambda: self._backdrops),
         }[kind]
         self._dirty.add(kind)
 
@@ -270,6 +276,7 @@ class TmdbClient:
             "profiles": len(self._profiles),
             "profiles_unknown_to_tmdb": sum(1 for p in self._profiles.values() if p.get("missing")),
             "releases": len(self._releases),
+            "backdrops": sum(1 for b in self._backdrops.values() if b["backdrop"]),
         }
 
     async def async_flush(self) -> None:
@@ -283,9 +290,11 @@ class TmdbClient:
             await self._profile_store.async_save(self._profiles)
         if "releases" in pending:
             await self._releases_store.async_save(self._releases)
+        if "backdrops" in pending:
+            await self._backdrops_store.async_save(self._backdrops)
 
     async def async_load(self) -> None:
-        """Read the three cache files. A file that cannot be read, or an entry in it that does not
+        """Read the cache files. A file that cannot be read, or an entry in it that does not
         have the shape this integration writes, is dropped and fetched again later."""
         posters = await self._load(self._store, "posters")
         self._cache = {
@@ -298,11 +307,14 @@ class TmdbClient:
         self._profiles = {k: v for k, v in profiles.items() if isinstance(k, str) and _PROFILE_KEY.match(k) and valid_profile(v)}
         releases = await self._load(self._releases_store, "releases")
         self._releases = {k: v for k, v in releases.items() if isinstance(k, str) and _DETAILS_KEY.match(k) and k.startswith("movie:") and _valid_release(v)}
+        backdrops = await self._load(self._backdrops_store, "backdrops")
+        self._backdrops = {k: v for k, v in backdrops.items() if isinstance(k, str) and _POSTER_KEY.match(k) and _valid_backdrop(v)}
         dropped = (
             (len(posters) - len(self._cache))
             + (len(details) - len(self._details))
             + (len(profiles) - len(self._profiles))
             + (len(releases) - len(self._releases))
+            + (len(backdrops) - len(self._backdrops))
         )
         if dropped:
             LOGGER.warning("%d unreadable entries were dropped from the TMDB cache; they are fetched again", dropped)
@@ -364,6 +376,61 @@ class TmdbClient:
             changed = True
         if changed:
             self._save_later("posters")
+
+    async def async_backdrops(self, show_ids: list[int], today: date) -> dict[int, str]:
+        """The wide picture (a full address) of shows with episodes to come, cached on disk.
+
+        Shows no longer asked for are dropped; one that can't be looked up keeps what it had.
+        """
+        wanted = list(dict.fromkeys(show_ids))
+        keep = {str(i) for i in wanted}
+
+        def fresh(tmdb_id: int) -> bool:
+            entry = self._backdrops.get(str(tmdb_id))
+            if entry is None or (day := as_date(entry["day"])) is None:
+                return False
+            return day + timedelta(days=_BACKDROP_DAYS if entry["backdrop"] else _NO_BACKDROP_DAYS) > today
+
+        changed = False
+        for key in [k for k in self._backdrops if k not in keep]:
+            del self._backdrops[key]
+            changed = True
+        todo = [i for i in wanted if not fresh(i) and self._may_try(f"backdrop:{i}")]
+        if todo and not self._paused():
+            self._begin_run()
+            gate = asyncio.Semaphore(_DETAILS_CONCURRENCY)
+
+            async def fetch(tmdb_id: int) -> None:
+                nonlocal changed
+                async with gate:
+                    if self._paused():
+                        return
+                    try:
+                        status, body = await self._get_json(f"/tv/{tmdb_id}", self._params, 15)
+                    except (aiohttp.ClientError, TimeoutError, RefractError) as err:
+                        LOGGER.debug("TMDB picture lookup for %s failed: %s", tmdb_id, _reason(err))
+                        self._failed(f"backdrop:{tmdb_id}")
+                        return
+                if status in (401, 403):
+                    self._key_rejected("posters")
+                    return
+                if status != 404 and (status != 200 or not isinstance(body, dict)):
+                    if status != 429:
+                        self._failed(f"backdrop:{tmdb_id}")
+                    return
+                self._succeeded(f"backdrop:{tmdb_id}")
+                path = image_path(body.get("backdrop_path")) if status == 200 else None
+                self._backdrops[str(tmdb_id)] = {"backdrop": path or "", "day": today.isoformat()}
+                changed = True
+
+            await asyncio.gather(*(fetch(i) for i in todo))
+        if changed:
+            self._save_later("backdrops")
+        return {
+            i: f"{TMDB_BACKDROP_BASE}{entry['backdrop']}"
+            for i in wanted
+            if (entry := self._backdrops.get(str(i))) and entry["backdrop"]
+        }
 
     async def async_details(self, show_ids: list[int], movie_ids: list[int]) -> dict[str, dict[str, Any]]:
         """Episodes aired and runtimes for `tv:<id>` / `movie:<id>`, cached on disk.
@@ -588,6 +655,14 @@ class TmdbClient:
             for kind, i in wanted
             if f"{kind}:{i}" in self._profiles
         }
+
+
+def _valid_backdrop(value: Any) -> bool:
+    """A cached entry of the shape async_backdrops writes."""
+    if not isinstance(value, dict) or not isinstance(value.get("day"), str) or as_date(value["day"]) is None:
+        return False
+    path = value.get("backdrop")
+    return isinstance(path, str) and (path == "" or image_path(path) is not None)
 
 
 def _valid_release(value: Any) -> bool:

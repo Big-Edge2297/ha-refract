@@ -69,4 +69,4 @@ def missing_permissions_issue_id(entry_id: str) -> str:
 
 
 TMDB_IMAGE_BASE = "https://image.tmdb.org/t/p/w185"  # posters and profile photos
-TMDB_BACKDROP_BASE = "https://image.tmdb.org/t/p/w780"  # wide pictures of upcoming movies
+TMDB_BACKDROP_BASE = "https://image.tmdb.org/t/p/w780"  # wide pictures of upcoming movies and shows

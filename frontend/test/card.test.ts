@@ -2002,17 +2002,22 @@ test("yearly wrap: the year overview, the previous year and the way back to the 
 });
 
 test("yearly wrap: the arrows go between years, and the running year says so far", async () => {
-  const years = [yearEntry({ partial: true, elapsed_days: 100 }), yearEntry({ year: 2025 })];
-  const { el } = await wrapRoot({ wrap_year: "always" }, withYears(years));
-  await press(el, ".wrap-view");
-  assert.equal(compact(el.shadowRoot!.querySelector(".wrap-month")), "2026 So far");
-  assert.match(yearBody(el), /Day 100 of 365/);
-  assert.doesNotMatch(yearBody(el), /vs 2025/, "no comparison for a year that is not over");
-  const arrows = el.shadowRoot!.querySelectorAll(".wrap-arrow");
-  assert.equal((arrows[1] as HTMLButtonElement).disabled, true, "already on the newest year");
-  await press(el, ".wrap-arrow", 0);
-  assert.equal(el.shadowRoot!.querySelector(".wrap-month")!.textContent!.trim(), "2025");
-  assert.equal((el.shadowRoot!.querySelectorAll(".wrap-arrow")[0] as HTMLButtonElement).disabled, true, "no older year");
+  try {
+    at("2026-04-10T12:00:00Z"); // day 100 of 2026: the test data's running year (it failed once 2027 began)
+    const years = [yearEntry({ partial: true, elapsed_days: 100 }), yearEntry({ year: 2025 })];
+    const { el } = await wrapRoot({ wrap_year: "always" }, withYears(years));
+    await press(el, ".wrap-view");
+    assert.equal(compact(el.shadowRoot!.querySelector(".wrap-month")), "2026 So far");
+    assert.match(yearBody(el), /Day 100 of 365/);
+    assert.doesNotMatch(yearBody(el), /vs 2025/, "no comparison for a year that is not over");
+    const arrows = el.shadowRoot!.querySelectorAll(".wrap-arrow");
+    assert.equal((arrows[1] as HTMLButtonElement).disabled, true, "already on the newest year");
+    await press(el, ".wrap-arrow", 0);
+    assert.equal(el.shadowRoot!.querySelector(".wrap-month")!.textContent!.trim(), "2025");
+    assert.equal((el.shadowRoot!.querySelectorAll(".wrap-arrow")[0] as HTMLButtonElement).disabled, true, "no older year");
+  } finally {
+    mock.timers.reset();
+  }
 });
 
 test("yearly wrap: in January it opens on the year that just ended", async () => {
